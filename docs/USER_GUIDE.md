@@ -186,8 +186,9 @@ Right-click a project:
 ## Updating yt-dlp
 
 Sites change often, so keep yt-dlp fresh. **⟳ Update yt-dlp** runs `yt-dlp -U`; for winget installs it
-falls back to `winget upgrade --force`. On Linux, when yt-dlp comes from pacman, yt-dnld tells you to run
-`sudo pacman -Syu yt-dlp`.
+falls back to `winget upgrade --force`. On Linux, when yt-dlp is a distribution package, yt-dnld detects
+the distribution and shows the right command (`pacman`, `dnf`, `zypper`; on Debian/Ubuntu it suggests
+replacing the outdated package with the official release via `install-linux.sh`).
 
 ## Keyboard shortcuts
 

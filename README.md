@@ -62,15 +62,38 @@ The installer gets yt-dlp and ffmpeg via winget, creates the Python environment 
 shortcuts (with the app icon) to the Start menu and the desktop. Without installing you can simply
 double-click `yt-dnld.cmd` — it creates `.venv` on the first run.
 
-### Linux (Omarchy / Arch)
+### Linux (any distribution)
 
 ```bash
-./install-linux.sh   # pacman: yt-dlp ffmpeg python pyside6 + app launcher entry with icon
-./yt-dnld.sh
+git clone https://github.com/Gadzhik/yt-dnld.git && cd yt-dnld
+./install-linux.sh
+./yt-dnld.sh          # or pick “yt-dnld” in the app launcher
 ```
 
-Other distributions: install `yt-dlp`, `ffmpeg` and Python 3.11+, then run `./yt-dnld.sh`
-(it creates `.venv` and installs PySide6 from `requirements.txt`).
+`install-linux.sh` reads `/etc/os-release`, detects the distribution and installs everything with its
+package manager:
+
+| Family | Package manager | What is installed |
+|---|---|---|
+| Arch, Omarchy, Manjaro, EndeavourOS, CachyOS | pacman | `python yt-dlp ffmpeg pyside6` |
+| Debian, Ubuntu, Mint, Pop!_OS, Kali, … | apt | Python + venv, ffmpeg, Qt runtime libraries; yt-dlp from the official release (the apt package is too old for YouTube); `python3.11` if the system Python is older |
+| Fedora, RHEL, Rocky, AlmaLinux | dnf | Python, yt-dlp, ffmpeg (RPM Fusion) or `ffmpeg-free`, Qt runtime libraries |
+| openSUSE Tumbleweed / Leap | zypper | Python (`python311` on Leap), yt-dlp, ffmpeg, Qt runtime libraries |
+| anything else | — | official yt-dlp release; install Python 3.11+ and ffmpeg yourself |
+
+It then creates the Python environment (`.venv` with PySide6) and an app launcher entry with the icon.
+`./install-linux.sh --no-deps` skips the system packages. Works on X11 and Wayland.
+
+Checked in Docker with `tools/test_linux_docker.sh` (install, GUI start on X11, test suite):
+
+| Distribution | Result |
+|---|---|
+| Arch Linux (rolling) | ✅ |
+| Ubuntu 24.04 | ✅ |
+| Ubuntu 22.04 (Python 3.11 added automatically) | ✅ |
+| Debian 12 | ✅ |
+| Fedora 45 | ✅ |
+| openSUSE Tumbleweed | ✅ |
 
 ### First steps
 

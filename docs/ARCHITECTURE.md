@@ -11,6 +11,7 @@ ytdnld/
   config.py            Settings (settings.json), config_dir(), OS detection
   i18n.py              tr(), set_language(); English strings are the keys
   lang_ru.py           Russian translation table
+  platform_info.py     OS / Linux distribution detection, install and update commands per distribution
   project.py           Project and Source models, .yt-dnld.json, host/kind detection, templates
   ytdlp.py             yt-dlp command lines, format selector, progress/list parsing, error classes, browsers
   boosty.py            Boosty API lister (python -m ytdnld.boosty list URL)
@@ -31,6 +32,8 @@ tests/                 pytest suite
 tools/
   make_icons.py        renders icon.svg to icon.png and a multi-size icon.ico
   list_strings.py      lists tr() strings; --missing ru shows untranslated ones
+  make_screenshots.py  renders docs/screenshots from made-up demo projects
+  test_linux_docker.sh runs install-linux.sh + a GUI start on Xvfb + the tests in Docker for several distributions
 docs/                  this documentation
 ```
 

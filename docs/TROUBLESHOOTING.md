@@ -1,5 +1,16 @@
 # Troubleshooting
 
+## Linux: the window does not open
+
+Run `./yt-dnld.sh` in a terminal to see the error.
+
+- *Python 3.11 or newer is required* — Ubuntu 22.04, Debian 11 and openSUSE Leap ship an older Python.
+  Install a newer one (e.g. `python3.11`) and run `./install-linux.sh` again; it picks the newest Python.
+- *Could not load the Qt platform plugin "xcb"* — Qt libraries are missing. Run `./install-linux.sh`; it
+  installs them for Debian/Ubuntu, Fedora and openSUSE.
+- *yt-dlp not found* after installing — `~/.local/bin` is not on your `PATH`. `yt-dnld.sh` adds it for the
+  app; for the terminal log out and back in.
+
 ## Nothing happens when I start yt-dnld
 
 - Windows: run `yt-dnld.cmd` from a terminal to see messages. Python 3.11+ must be on `PATH`
@@ -33,14 +44,18 @@ The status bar shows *ffmpeg: NOT FOUND*. Without ffmpeg yt-dlp cannot merge sep
 streams or embed subtitles/thumbnails.
 
 - Windows: `winget install yt-dlp.FFmpeg`, then restart yt-dnld.
-- Arch/Omarchy: `sudo pacman -S ffmpeg`.
+- Linux: run `./install-linux.sh` again — it installs ffmpeg for your distribution
+  (Arch: `ffmpeg`, Debian/Ubuntu: `ffmpeg`, Fedora: `ffmpeg-free` or RPM Fusion `ffmpeg`, openSUSE: `ffmpeg`).
 
 ## Updating yt-dlp fails
 
 - winget reports *“Portable package has been modified”* — this happens when yt-dlp updated itself (e.g.
   `yt-dlp --update-to nightly`). yt-dnld first runs `yt-dlp -U` and only then `winget upgrade --force`, which
   handles it.
-- On Linux with yt-dlp from pacman: `sudo pacman -Syu yt-dlp`.
+- Linux: yt-dlp installed by `install-linux.sh` into `~/.local/bin` updates itself with the button. If yt-dlp
+  is a distribution package, yt-dnld shows the command for your distribution: `sudo pacman -Syu yt-dlp`
+  (Arch), `sudo dnf upgrade yt-dlp` (Fedora), `sudo zypper update yt-dlp` (openSUSE). The Debian/Ubuntu
+  package is usually too old for YouTube: remove it (`sudo apt remove yt-dlp`) and run `./install-linux.sh`.
 
 ## Old videos are reported as new after import
 

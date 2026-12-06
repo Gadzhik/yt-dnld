@@ -19,6 +19,7 @@ from ..i18n import tr
 from ..importer import fill_catalog, scan
 from ..jobs import (DONE, FAILED, PENDING, RUNNING, CheckJob, CommandJob, DownloadJob, Job, JobQueue, ScriptJob,
                     UpdateYtdlpJob, state_label)
+from ..platform_info import distro, install_command, system_update_command
 from ..project import Project
 from .catalog_dialog import CatalogDialog
 from .check_dialog import CheckDialog
@@ -414,15 +415,17 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, tr("Help"), tr("See README.md and the docs folder next to the program."))
 
     def update_ytdlp(self) -> None:
+        family, name = distro()
         exe = shutil.which(self.settings.ytdlp_path) or ""
         if not exe:
-            QMessageBox.warning(self, "yt-dlp", tr("yt-dlp not found. Windows: winget install yt-dlp.yt-dlp; "
-                                                  "Arch/Omarchy: sudo pacman -S yt-dlp"))
+            QMessageBox.warning(self, "yt-dlp", tr("yt-dlp not found ({os}). Install it in a terminal:\n\n{cmd}",
+                                                  os=name, cmd=install_command(family)))
             return
         low = exe.lower()
-        if not IS_WINDOWS and low.startswith("/usr/"):
-            QMessageBox.information(self, "yt-dlp", tr("yt-dlp is installed as a system package.\n"
-                                                      "Update it in a terminal:\n\nsudo pacman -Syu yt-dlp"))
+        if not IS_WINDOWS and low.startswith("/usr/") and not low.startswith("/usr/local/"):
+            QMessageBox.information(self, "yt-dlp", tr("yt-dlp is installed as a {os} package.\n"
+                                                      "Update it in a terminal:\n\n{cmd}",
+                                                      os=name, cmd=system_update_command(family)))
             return
         self.queue.submit(UpdateYtdlpJob(self.settings, exe, winget=IS_WINDOWS and "winget" in low))
 

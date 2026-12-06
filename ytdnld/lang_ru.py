@@ -73,10 +73,10 @@ STRINGS = {
         "Нет проектов. Добавьте новый или импортируйте скачанные.",
     "checking…": "проверка…",
     "See README.md and the docs folder next to the program.": "Смотрите README.md и папку docs рядом с программой.",
-    "yt-dlp not found. Windows: winget install yt-dlp.yt-dlp; Arch/Omarchy: sudo pacman -S yt-dlp":
-        "yt-dlp не найден. Windows: winget install yt-dlp.yt-dlp; Arch/Omarchy: sudo pacman -S yt-dlp",
-    "yt-dlp is installed as a system package.\nUpdate it in a terminal:\n\nsudo pacman -Syu yt-dlp":
-        "yt-dlp установлен системным пакетом.\nОбновите его командой в терминале:\n\nsudo pacman -Syu yt-dlp",
+    "yt-dlp not found ({os}). Install it in a terminal:\n\n{cmd}":
+        "yt-dlp не найден ({os}). Установите его в терминале:\n\n{cmd}",
+    "yt-dlp is installed as a {os} package.\nUpdate it in a terminal:\n\n{cmd}":
+        "yt-dlp установлен пакетом {os}.\nОбновите его в терминале:\n\n{cmd}",
     "check failed": "ошибка проверки",
     "new: {n}": "новых: {n}",
     "updated": "обновлено",
