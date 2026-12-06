@@ -1,0 +1,65 @@
+# Troubleshooting
+
+## Nothing happens when I start yt-dnld
+
+- Windows: run `yt-dnld.cmd` from a terminal to see messages. Python 3.11+ must be on `PATH`
+  (`winget install Python.Python.3.13`).
+- Linux: run `./yt-dnld.sh` in a terminal.
+- If yt-dnld is already running, a second start only shows *“yt-dnld is already running”* — switch to the
+  open window. After a crash the stale lock is cleared automatically.
+
+## Sign-in and cookies
+
+Messages like *“Sign in to confirm you're not a bot”*, HTTP 403, age restriction or members-only videos
+mean the site wants a signed-in user. With **Retry with browser cookies** enabled (default) the job retries
+with `--cookies-from-browser` for each installed browser in the configured order and remembers the one
+that worked (shown in the job status and log).
+
+- Be signed in to the site in that browser.
+- On Windows, Chrome and Edge lock and encrypt their cookie database while running. Close them before
+  downloading, or use **Firefox**, which works reliably.
+- To force one browser, set *Cookies → Always from browser X* in the project; to disable cookies for a
+  project, choose *Never use cookies*.
+- *“Could not read cookies from any browser”* — close the browsers or sign in with Firefox.
+
+## HTTP 429 / “rate-limited”
+
+The site throttles you. The project status shows *rate-limited (HTTP 429), try again later*. Wait an hour or
+so; using cookies of a signed-in browser also helps. Lower *Parallel downloads* if it happens often.
+
+## ffmpeg not found
+
+The status bar shows *ffmpeg: NOT FOUND*. Without ffmpeg yt-dlp cannot merge separate video and audio
+streams or embed subtitles/thumbnails.
+
+- Windows: `winget install yt-dlp.FFmpeg`, then restart yt-dnld.
+- Arch/Omarchy: `sudo pacman -S ffmpeg`.
+
+## Updating yt-dlp fails
+
+- winget reports *“Portable package has been modified”* — this happens when yt-dlp updated itself (e.g.
+  `yt-dlp --update-to nightly`). yt-dnld first runs `yt-dlp -U` and only then `winget upgrade --force`, which
+  handles it.
+- On Linux with yt-dlp from pacman: `sudo pacman -Syu yt-dlp`.
+
+## Old videos are reported as new after import
+
+The archive file was not found or belongs to another source. Open **Edit… → Advanced** and set the right
+*Archive file*, or add it per URL as `URL | archive file`. Alternatively mark the videos as *skipped* in the
+check dialog.
+
+## A project shows “cannot be checked”
+
+No URLs were found for it. Add the channel/playlist URL in **Edit…** — or let the project script download,
+in which case yt-dnld simply runs the script.
+
+## Projects disappeared from the list
+
+The list lives in `settings.json` (see [Configuration](CONFIGURATION.md)). If a project folder was moved
+or its drive is not connected, the status bar shows *Project folders not found*; reconnect the drive or
+import the folder from its new place — its `.yt-dnld.json` is reused.
+
+## Where are the logs?
+
+Every job keeps its full yt-dlp output; select the job in the Jobs table. Errors from yt-dlp start with
+`ERROR:`.

@@ -1,0 +1,199 @@
+# yt-dnld user guide
+
+- [Main window](#main-window)
+- [New project](#new-project)
+- [Import downloaded projects](#import-downloaded-projects)
+- [Checking for new videos](#checking-for-new-videos)
+- [Downloading](#downloading)
+- [Video log](#video-log)
+- [Project menu](#project-menu)
+- [Settings](#settings)
+- [Updating yt-dlp](#updating-yt-dlp)
+- [Keyboard shortcuts](#keyboard-shortcuts)
+
+## Main window
+
+The window has three parts, separated by draggable splitters.
+
+**Toolbar**
+
+| Button | What it does |
+|---|---|
+| ➕ New project (Ctrl+N) | Create a project from one or more URLs |
+| 📂 Import downloaded (Ctrl+I) | Add folders downloaded earlier |
+| 🔄 Check for new videos (F5) | Check every project and show what is new |
+| ⬇ Download new everywhere | Download everything new in every project without the check dialog |
+| ⚙ Settings | Language, parallel downloads, cookies, defaults |
+| ⟳ Update yt-dlp | Update the yt-dlp program |
+| ❔ Help (F1) | Opens this guide |
+
+**Projects table**
+
+| Column | Meaning |
+|---|---|
+| Project | Project name |
+| Downloads by | *yt-dnld* (built-in download) or *script* (the project's own script, shown in brackets) |
+| Host / sources | Detected host and source kinds, e.g. `YouTube: playlist ×3`, `Boosty: blog` |
+| Downloaded / New | Counts from the video log; *New* is bold green when there is something to download |
+| Last check | Time of the last successful check |
+| Status | Result of the latest job: *checking…*, *new: 3*, *updated*, *finished with errors*, *rate-limited* |
+| Folder | Project folder |
+
+Double-click a project to open its video log; right-click for the [project menu](#project-menu). The
+buttons above the table (Check, Download new, Video log, Edit, Open folder) act on the selected projects.
+
+**Jobs table and log.** Every check, download or script run is a job with a progress bar and status.
+Select a job to see its live output in the log pane below. *Stop* cancels the selected job, *Stop all*
+cancels everything, *Clear finished* removes completed jobs from the list. The status bar shows the yt-dlp
+version and whether ffmpeg was found.
+
+## New project
+
+| Field | Description |
+|---|---|
+| URLs | One URL per line: channel, playlist, single video or Boosty blog. The host is detected automatically. Lines starting with `#` are ignored |
+| Name | Shown in the projects list. Default: the folder name |
+| Project folder | Where the project lives |
+| A separate project for each URL | Creates one project per URL in sub-folders of the chosen folder (named after the channel/playlist) |
+| Start downloading right away | Queue a download as soon as the project is saved |
+| Downloading | *Download with yt-dnld* or *Run the project's own script* |
+| Windows script / Linux script | Script used in script mode (`.ps1`, `.cmd`, `.bat` / `.sh`), relative to the project folder |
+
+**Download options** (built-in mode only)
+
+| Option | Description |
+|---|---|
+| Preferred quality (max) | Highest resolution to download (Best, 2160p … 360p) |
+| Minimum quality | Never go below this. If missing, the nearest higher quality is used; if the video has nothing at this level or above, the best available |
+| Container | `mp4` or `mkv` |
+| Subtitles | Comma-separated language codes (`en,ru`); empty for none |
+| Embed subtitles / Embed thumbnail | Put subtitles and the thumbnail inside the video file |
+| Cookies | *Auto* (no cookies, browsers on error), *Never*, or *Always from browser X* |
+
+**Advanced** (collapsed by default; mostly for imported projects)
+
+| Option | Description |
+|---|---|
+| Archive file | yt-dlp `--download-archive` file with the IDs of downloaded videos. Default `archive.txt` |
+| Video folder | Base folder for videos inside the project. Leave empty for new projects — yt-dlp already puts videos into a sub-folder named after the channel or playlist. Imported projects keep their folder (e.g. `videos`) |
+| File name template | yt-dlp output template. Empty = automatic (see [Configuration](CONFIGURATION.md#file-name-templates)) |
+| Extra arguments | Any additional yt-dlp arguments |
+| Note | Free text |
+
+A URL line may also carry its own archive and video folder: `URL | archive file | video folder`.
+That is how imported projects with one archive per playlist are stored.
+
+If the chosen folder already contains a project, the new URLs are added to it.
+
+## Import downloaded projects
+
+Use this for folders downloaded before yt-dnld existed.
+
+- **Add folder…** — scan one folder.
+- **Find projects inside a folder…** — scan every sub-folder that looks like a project (contains scripts or
+  yt-dlp archive files), e.g. `D:\` with several channels.
+
+The scanner looks up to three levels deep and detects:
+
+- URLs in scripts and text files (`.ps1 .bat .cmd .sh .txt .conf .cfg`), e.g. `playlists.txt`;
+- yt-dlp archive files (lines like `youtube dQw4w9WgXcQ`) and which URL they belong to;
+- the output template (`-o`), video folder, subtitle languages and cookie browser used by the script;
+- the update script; if it contains custom logic (index files, API calls, extra steps), the project is
+  imported in *script* mode;
+- Boosty blogs, tags and per-course sub-folders;
+- an existing `.yt-dnld.json` (a project moved from another computer is restored as is).
+
+Each row shows the detected sources, archives and notes. Double-click a row to fix anything before
+importing. Rows already registered in yt-dnld are unticked.
+
+After import the video log is filled from the archive files, from `[VIDEOID]` in file names and from
+`index.csv` if present. Press **Check for new videos** afterwards — it also fills in titles of videos that
+were known only by ID.
+
+Projects imported without any URL are rescanned automatically at startup; you can also rescan by hand via
+**Rescan folder…** in the project menu.
+
+## Checking for new videos
+
+**Check for new videos** (F5) checks all projects; **Check** above the table checks the selected ones.
+Up to three checks run at the same time.
+
+For every source yt-dnld lists the videos (`yt-dlp --flat-playlist`, or the Boosty API) and compares the
+IDs with the project's archive files and the video log. Titles, dates and URLs of all listed videos are
+saved to the video log even if you download nothing.
+
+When all checks finish, the results dialog opens:
+
+- projects are sorted by the number of new videos; projects with several sources show one branch per URL;
+- tick or untick videos (ticking a project ticks all its videos);
+- **Download checked** — download the ticked videos;
+- **Download all new** — download everything new in every listed project;
+- **Skip checked videos** — mark them as *skipped*: they will not be reported as new again
+  (undo in the video log);
+- projects in *script* mode download through their script; their videos are shown for information;
+- projects that cannot be checked (no URLs) are listed at the bottom and ticked if they have a script —
+  the script is run.
+
+## Downloading
+
+A download job runs yt-dlp with the project settings, the archive file (so nothing is downloaded twice)
+and polite pauses between requests. Progress shows the percentage, speed, ETA and current title. When a
+video is finished it is marked *downloaded* in the video log together with its file path.
+
+The number of simultaneous downloads is set in Settings (default 2). Additional jobs wait in the queue.
+Stopped or interrupted downloads continue from the partial file next time.
+
+Projects in *script* mode run their script (`powershell -ExecutionPolicy Bypass -File …` on Windows,
+`bash …` on Linux) with the project folder as working directory. After the script, yt-dnld re-reads the
+archives and updates the video log.
+
+## Video log
+
+Double-click a project (or **Video log**) to see every known video:
+
+- search by title or ID, filter by status (*new*, *downloaded*, *skipped*, *error*);
+- double-click: show the file if downloaded, otherwise open the video page;
+- right-click: open the video page, show the file, **Skip**, **Report as new again**.
+
+The log is stored in `<project>/.yt-dnld/videos.csv` and survives deletion of videos from the site.
+
+## Project menu
+
+Right-click a project:
+
+| Item | Description |
+|---|---|
+| Check for new videos | Check only this project |
+| Download new | Download without the check dialog |
+| Run the project script | Shown for built-in projects that also have a script |
+| Video log… | Open the video log |
+| Open folder | Open the folder in the file manager |
+| Edit… | Change URLs and options |
+| Rescan folder… | Detect URLs, archives and scripts again and review the result |
+| Remove from yt-dnld… | Forget the project. Files stay on disk |
+
+## Settings
+
+| Setting | Description |
+|---|---|
+| Language | English or Russian; applied after restart |
+| Parallel downloads | 1–8 simultaneous download jobs |
+| Retry with browser cookies | Enables the automatic cookie fallback (see [Troubleshooting](TROUBLESHOOTING.md#sign-in-and-cookies)) |
+| Browser order | Order in which browsers are tried, e.g. `firefox, chrome, edge` |
+| Quality / Minimum quality / Subtitles for new projects | Defaults for the project dialog |
+| yt-dlp command | Name or full path of the yt-dlp executable |
+
+## Updating yt-dlp
+
+Sites change often, so keep yt-dlp fresh. **⟳ Update yt-dlp** runs `yt-dlp -U`; for winget installs it
+falls back to `winget upgrade --force`. On Linux, when yt-dlp comes from pacman, yt-dnld tells you to run
+`sudo pacman -Syu yt-dlp`.
+
+## Keyboard shortcuts
+
+| Key | Action |
+|---|---|
+| Ctrl+N | New project |
+| Ctrl+I | Import downloaded |
+| F5 | Check for new videos |
+| F1 | Help |

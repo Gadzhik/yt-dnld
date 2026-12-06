@@ -1,0 +1,2 @@
+PySide6>=6.6
+yt-dlp  # Python package: only used to read browser cookies for Boosty

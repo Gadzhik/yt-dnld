@@ -1,0 +1,549 @@
+"""Main window: projects, jobs, log."""
+from __future__ import annotations
+
+import shutil
+import subprocess
+from pathlib import Path
+
+from PySide6.QtCore import QByteArray, Qt, QTimer
+from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
+from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLabel, QMainWindow, QMenu,
+                               QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QSplitter, QTableWidget,
+                               QTableWidgetItem, QToolBar, QVBoxLayout, QWidget)
+
+from .. import __version__
+from .. import ytdlp
+from ..catalog import DOWNLOADED, NEW, Catalog
+from ..config import IS_WINDOWS, Settings
+from ..i18n import tr
+from ..importer import fill_catalog, scan
+from ..jobs import (DONE, FAILED, PENDING, RUNNING, CheckJob, CommandJob, DownloadJob, Job, JobQueue, ScriptJob,
+                    UpdateYtdlpJob, state_label)
+from ..project import Project
+from .catalog_dialog import CatalogDialog
+from .check_dialog import CheckDialog
+from .common import app_icon, open_path
+from .import_dialog import ImportDialog
+from .project_dialog import ProjectDialog
+from .settings_dialog import SettingsDialog
+
+DOCS = Path(__file__).resolve().parents[2] / "docs" / "USER_GUIDE.md"
+
+
+def mode_label(mode: str) -> str:
+    return {"builtin": tr("yt-dnld"), "script": tr("script")}.get(mode, mode)
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, settings: Settings):
+        super().__init__()
+        self.settings = settings
+        self.queue = JobQueue(settings)
+        self.projects: list[Project] = []
+        self.status_text: dict[str, str] = {}
+        self.check_session: list[CheckJob] | None = None
+        self.check_unchecked: list[Project] = []
+        self.job_rows: dict[str, int] = {}
+        self.current_log_job: Job | None = None
+
+        self.setWindowTitle(tr("yt-dnld {v} — download and update channels and playlists", v=__version__))
+        self.setWindowIcon(app_icon())
+        self.resize(1250, 800)
+        self._build_ui()
+        self.queue.added.connect(self._job_added)
+        self.queue.changed.connect(self._job_changed)
+        self.queue.job_finished.connect(self._job_finished)
+        self.load_projects()
+        QTimer.singleShot(200, self._show_tool_versions)
+
+    # ================================================================ UI
+    def _build_ui(self) -> None:
+        tb = QToolBar(tr("Main"))
+        tb.setMovable(False)
+        tb.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.addToolBar(tb)
+
+        def act(text, slot, shortcut=None, tip=""):
+            a = QAction(text, self)
+            a.triggered.connect(slot)
+            if shortcut:
+                a.setShortcut(QKeySequence(shortcut))
+            a.setToolTip(tip or text)
+            tb.addAction(a)
+            return a
+
+        act("➕ " + tr("New project"), self.add_project, "Ctrl+N", tr("Download a channel or playlists by URL"))
+        act("📂 " + tr("Import downloaded"), self.import_projects, "Ctrl+I", tr("Add folders you already downloaded"))
+        tb.addSeparator()
+        a = act("🔄 " + tr("Check for new videos"), self.check_all, "F5", tr("Check every project for new videos"))
+        f = a.font()
+        f.setBold(True)
+        a.setFont(f)
+        act("⬇ " + tr("Download new everywhere"), self.download_all, None,
+            tr("Download everything new in every project, without checking first"))
+        tb.addSeparator()
+        act("⚙ " + tr("Settings"), self.open_settings)
+        act("⟳ " + tr("Update yt-dlp"), self.update_ytdlp)
+        act("❔ " + tr("Help"), self.open_help, "F1")
+
+        split = QSplitter(Qt.Orientation.Vertical)
+        self.setCentralWidget(split)
+
+        # ---- projects ----
+        cols = [tr("Project"), tr("Downloads by"), tr("Host / sources"), tr("Downloaded"), tr("New"),
+                tr("Last check"), tr("Status"), tr("Folder")]
+        self.ptable = QTableWidget(0, len(cols))
+        self.ptable.setHorizontalHeaderLabels(cols)
+        self.ptable.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.ptable.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.ptable.horizontalHeader().setSectionResizeMode(7, QHeaderView.ResizeMode.Stretch)
+        self.ptable.verticalHeader().setVisible(False)
+        self.ptable.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.ptable.customContextMenuRequested.connect(self._project_menu)
+        self.ptable.cellDoubleClicked.connect(lambda r, _c: self.show_catalog(self.projects[r]))
+        pw = QWidget()
+        pl = QVBoxLayout(pw)
+        pl.setContentsMargins(4, 4, 4, 0)
+        row = QHBoxLayout()
+        row.addWidget(QLabel(tr("<b>Projects</b> (double-click — video log, right-click — actions)")))
+        row.addStretch()
+        for text, slot in ((tr("Check"), self.check_selected), (tr("Download new"), self.download_selected),
+                           (tr("Video log"), lambda: self._for_selected(self.show_catalog)),
+                           (tr("Edit"), lambda: self._for_selected(self.edit_project)),
+                           (tr("Open folder"), lambda: self._for_selected(lambda p: open_path(p.folder)))):
+            b = QPushButton(text)
+            b.clicked.connect(slot)
+            row.addWidget(b)
+        pl.addLayout(row)
+        pl.addWidget(self.ptable)
+        split.addWidget(pw)
+
+        # ---- jobs ----
+        jw = QWidget()
+        jl = QVBoxLayout(jw)
+        jl.setContentsMargins(4, 0, 4, 0)
+        row = QHBoxLayout()
+        row.addWidget(QLabel(tr("<b>Jobs</b>")))
+        row.addStretch()
+        for text, slot in ((tr("Stop"), self.stop_selected_job), (tr("Stop all"), self.queue.cancel_all),
+                           (tr("Clear finished"), self.clear_finished)):
+            b = QPushButton(text)
+            b.clicked.connect(slot)
+            row.addWidget(b)
+        jl.addLayout(row)
+        jcols = [tr("Project"), tr("Job"), tr("Progress"), tr("Status"), tr("Details")]
+        self.jtable = QTableWidget(0, len(jcols))
+        self.jtable.setHorizontalHeaderLabels(jcols)
+        self.jtable.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.jtable.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.jtable.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.jtable.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
+        self.jtable.verticalHeader().setVisible(False)
+        self.jtable.setColumnWidth(1, 300)
+        self.jtable.setColumnWidth(2, 160)
+        self.jtable.itemSelectionChanged.connect(self._job_selected)
+        jl.addWidget(self.jtable)
+        split.addWidget(jw)
+
+        # ---- log ----
+        self.log = QPlainTextEdit()
+        self.log.setReadOnly(True)
+        self.log.setMaximumBlockCount(5000)
+        self.log.setPlaceholderText(tr("Select a job to see its output."))
+        f = self.log.font()
+        f.setFamily("Consolas" if IS_WINDOWS else "monospace")
+        self.log.setFont(f)
+        split.addWidget(self.log)
+        split.setSizes([360, 220, 220])
+
+        self.tools_label = QLabel()
+        self.statusBar().addPermanentWidget(self.tools_label)
+
+    # ================================================================ projects
+    def load_projects(self) -> None:
+        self.projects = []
+        missing, rescanned = [], []
+        for folder in self.settings.projects:
+            try:
+                p = Project.load(folder)
+            except (OSError, ValueError, TypeError):
+                missing.append(folder)
+                continue
+            if not p.sources:
+                # An old import that found no URLs (scripts in a sub-folder, Boosty) — rescan it.
+                try:
+                    r = scan(folder, use_saved=False)
+                    if r.project.sources:
+                        p = r.project
+                        p.save()
+                        fill_catalog(p)
+                        rescanned.append(p.name)
+                except OSError:
+                    pass
+            self.projects.append(p)
+        if missing:
+            self.statusBar().showMessage(tr("Project folders not found: {list}", list="; ".join(missing)), 15000)
+        elif rescanned:
+            self.statusBar().showMessage(tr("Rescanned projects (URLs found): {list}", list=", ".join(rescanned)),
+                                         15000)
+        self.refresh_projects()
+
+    def _sources_label(self, p: Project) -> str:
+        kinds = {"channel": tr("channel"), "playlist": tr("playlist"), "video": tr("video"), "boosty": tr("blog"),
+                 "site": "", "other": "?"}
+        groups: dict[str, list[str]] = {}
+        for s in p.sources:
+            groups.setdefault(s.host, []).append(kinds.get(s.kind, ""))
+        return "; ".join(
+            f"{h}: " + ", ".join(f"{k} ×{v.count(k)}" if v.count(k) > 1 else k for k in dict.fromkeys(v) if k)
+            if any(v) else h for h, v in groups.items()) or "—"
+
+    def refresh_projects(self) -> None:
+        sel = self._selected_projects()
+        self.ptable.setRowCount(len(self.projects))
+        for r, p in enumerate(self.projects):
+            exists = Path(p.folder).exists()
+            try:
+                cat = Catalog.for_project(p) if exists else None
+            except OSError:
+                cat = None
+            vals = [p.name, mode_label(p.mode) + (f" ({p.script})" if p.mode == "script" else ""),
+                    self._sources_label(p), str(cat.count(DOWNLOADED)) if cat else "?",
+                    str(cat.count(NEW)) if cat else "?", p.last_check or "—",
+                    self.status_text.get(p.folder, "" if exists else tr("folder not found")), p.folder]
+            for c, v in enumerate(vals):
+                it = QTableWidgetItem(v)
+                if c == 4 and cat and cat.count(NEW):
+                    f = it.font()
+                    f.setBold(True)
+                    it.setFont(f)
+                    it.setForeground(Qt.GlobalColor.darkGreen)
+                self.ptable.setItem(r, c, it)
+        self.ptable.resizeColumnsToContents()
+        self.ptable.horizontalHeader().setSectionResizeMode(7, QHeaderView.ResizeMode.Stretch)
+        for r, p in enumerate(self.projects):
+            if p in sel:
+                self.ptable.selectRow(r)
+
+    def _selected_projects(self) -> list[Project]:
+        if not self.ptable.selectionModel():
+            return []
+        rows = sorted({i.row() for i in self.ptable.selectionModel().selectedRows()})
+        return [self.projects[r] for r in rows if r < len(self.projects)]
+
+    def _need_selection(self) -> list[Project]:
+        ps = self._selected_projects()
+        if not ps:
+            QMessageBox.information(self, tr("Projects"), tr("Select a project in the list."))
+        return ps
+
+    def _for_selected(self, fn) -> None:
+        for p in self._need_selection()[:5]:
+            fn(p)
+
+    def register(self, p: Project) -> None:
+        self.settings.add_project(Path(p.folder))
+        self.settings.save()
+        same = [x for x in self.projects if Path(x.folder).resolve() == Path(p.folder).resolve()]
+        if same:
+            self.projects = [p if x is same[0] else x for x in self.projects]
+        else:
+            self.projects.append(p)
+
+    def add_project(self) -> None:
+        dlg = ProjectDialog(self.settings, new=True, parent=self)
+        if not dlg.exec():
+            return
+        for p in dlg.result_projects:
+            if Project.exists_in(p.folder):
+                old = Project.load(p.folder)
+                have = {s.url for s in old.sources}
+                old.sources += [s for s in p.sources if s.url not in have]
+                p = old
+                QMessageBox.information(self, tr("Project"),
+                                        tr("{folder} already has a project — the URLs were added to it.",
+                                           folder=p.folder))
+            Path(p.folder).mkdir(parents=True, exist_ok=True)
+            p.save()
+            self.register(p)
+            if dlg.start_now.isChecked():
+                self.download_project(p)
+        self.refresh_projects()
+
+    def edit_project(self, p: Project) -> None:
+        dlg = ProjectDialog(self.settings, p, parent=self)
+        if dlg.exec():
+            p.save()
+            self.refresh_projects()
+
+    def rescan_project(self, p: Project) -> None:
+        r = scan(p.folder, use_saved=False)
+        dlg = ProjectDialog(self.settings, r.project, parent=self)
+        dlg.setWindowTitle(tr("Rescanned: {name} — review and save", name=p.name))
+        if not dlg.exec():
+            return
+        new = dlg.result_projects[0]
+        new.save()
+        fill_catalog(new)
+        self.projects = [new if x is p else x for x in self.projects]
+        self.refresh_projects()
+
+    def remove_project(self, p: Project) -> None:
+        if QMessageBox.question(self, tr("Remove project"),
+                                tr("Remove “{name}” from yt-dnld?\nFiles and videos in the folder stay where they are.",
+                                   name=p.name)) != QMessageBox.StandardButton.Yes:
+            return
+        self.settings.remove_project(Path(p.folder))
+        self.settings.save()
+        self.projects.remove(p)
+        self.refresh_projects()
+
+    def import_projects(self) -> None:
+        dlg = ImportDialog(self.settings, {str(Path(p.folder)) for p in self.projects}, self)
+        if not dlg.exec():
+            return
+        n = 0
+        for p in dlg.selected():
+            try:
+                p.save()
+                fill_catalog(p)
+                self.register(p)
+                n += 1
+            except OSError as e:
+                QMessageBox.warning(self, tr("Import"), f"{p.folder}: {e}")
+        self.refresh_projects()
+        if n:
+            self.statusBar().showMessage(tr("Imported projects: {n}. Press “Check for new videos” to find new videos "
+                                            "and store their titles.", n=n), 20000)
+
+    def show_catalog(self, p: Project) -> None:
+        CatalogDialog(p, self).exec()
+        self.refresh_projects()
+
+    def _project_menu(self, pos) -> None:
+        ps = self._selected_projects()
+        if not ps:
+            return
+        p = ps[0]
+        m = QMenu(self)
+        m.addAction(tr("Check for new videos"), self.check_selected)
+        m.addAction(tr("Download new"), self.download_selected)
+        if p.mode == "builtin" and p.script:
+            m.addAction(tr("Run the project script ({s})", s=p.script),
+                        lambda: self.queue.submit(ScriptJob(self.settings, p)))
+        m.addSeparator()
+        m.addAction(tr("Video log…"), lambda: self.show_catalog(p))
+        m.addAction(tr("Open folder"), lambda: open_path(p.folder))
+        m.addAction(tr("Edit…"), lambda: self.edit_project(p))
+        m.addAction(tr("Rescan folder…"), lambda: self.rescan_project(p))
+        m.addSeparator()
+        m.addAction(tr("Remove from yt-dnld…"), lambda: self.remove_project(p))
+        m.exec(self.ptable.viewport().mapToGlobal(pos))
+
+    # ================================================================ actions
+    def download_project(self, p: Project, plan: dict | None = None) -> None:
+        """plan: {url: [videos] | []} — [] means "everything new per the archive"; None = all sources."""
+        if p.mode == "script":
+            self.queue.submit(ScriptJob(self.settings, p))
+            return
+        for src in p.sources:
+            if src.kind == "other" or (plan is not None and src.url not in plan):
+                continue
+            only = plan.get(src.url) if plan else None
+            self.queue.submit(DownloadJob(self.settings, p, src, only or None))
+
+    def download_selected(self) -> None:
+        for p in self._need_selection():
+            self.download_project(p)
+
+    def download_all(self) -> None:
+        if QMessageBox.question(self, tr("Download new"),
+                                tr("Download new videos in every project (projects with their own script run "
+                                   "it)?")) != QMessageBox.StandardButton.Yes:
+            return
+        for p in self.projects:
+            if Path(p.folder).exists():
+                self.download_project(p)
+
+    def check_all(self) -> None:
+        self._start_check([p for p in self.projects if Path(p.folder).exists()])
+
+    def check_selected(self) -> None:
+        ps = self._need_selection()
+        if ps:
+            self._start_check(ps)
+
+    def _start_check(self, projects: list[Project]) -> None:
+        if self.check_session is not None:
+            QMessageBox.information(self, tr("Check"), tr("A check is already running."))
+            return
+        if not projects:
+            QMessageBox.information(self, tr("Check"), tr("No projects yet. Add a new one or import downloaded folders."))
+            return
+        self.check_session = []
+        self.check_unchecked = [p for p in projects if not p.can_check]
+        for p in projects:
+            if p.can_check:
+                job = CheckJob(self.settings, p)
+                if self.queue.submit(job):
+                    self.check_session.append(job)
+                    self.status_text[p.folder] = tr("checking…")
+        self.refresh_projects()
+        if not self.check_session:
+            self.check_session = None
+            self._show_check_results([])
+
+    def _show_check_results(self, checks: list[CheckJob]) -> None:
+        dlg = CheckDialog(checks, self.check_unchecked, self)
+        if dlg.exec():
+            for p, plan in dlg.plan:
+                if plan is None:
+                    self.queue.submit(ScriptJob(self.settings, p))
+                else:
+                    self.download_project(p, plan)
+        self.refresh_projects()
+
+    def open_settings(self) -> None:
+        SettingsDialog(self.settings, self).exec()
+        self.queue.pump()
+
+    def open_help(self) -> None:
+        if DOCS.exists():
+            open_path(DOCS)
+        else:
+            QMessageBox.information(self, tr("Help"), tr("See README.md and the docs folder next to the program."))
+
+    def update_ytdlp(self) -> None:
+        exe = shutil.which(self.settings.ytdlp_path) or ""
+        if not exe:
+            QMessageBox.warning(self, "yt-dlp", tr("yt-dlp not found. Windows: winget install yt-dlp.yt-dlp; "
+                                                  "Arch/Omarchy: sudo pacman -S yt-dlp"))
+            return
+        low = exe.lower()
+        if not IS_WINDOWS and low.startswith("/usr/"):
+            QMessageBox.information(self, "yt-dlp", tr("yt-dlp is installed as a system package.\n"
+                                                      "Update it in a terminal:\n\nsudo pacman -Syu yt-dlp"))
+            return
+        self.queue.submit(UpdateYtdlpJob(self.settings, exe, winget=IS_WINDOWS and "winget" in low))
+
+    # ================================================================ jobs
+    def _job_added(self, job: Job) -> None:
+        r = self.jtable.rowCount()
+        self.jtable.insertRow(r)
+        self.job_rows[job.id] = r
+        self.jtable.setItem(r, 0, QTableWidgetItem(job.project.name if job.project else "—"))
+        it = QTableWidgetItem(job.title)
+        it.setData(Qt.ItemDataRole.UserRole, job.id)
+        self.jtable.setItem(r, 1, it)
+        bar = QProgressBar()
+        bar.setRange(0, 1000)
+        bar.setTextVisible(True)
+        self.jtable.setCellWidget(r, 2, bar)
+        self.jtable.setItem(r, 3, QTableWidgetItem(state_label(job.state)))
+        self.jtable.setItem(r, 4, QTableWidgetItem(""))
+        job.line.connect(self._job_line)
+        self._job_changed(job)
+        if self.jtable.rowCount() == 1:
+            self.jtable.selectRow(0)
+
+    def _job_changed(self, job: Job) -> None:
+        r = self.job_rows.get(job.id)
+        if r is None:
+            return
+        bar: QProgressBar = self.jtable.cellWidget(r, 2)
+        if job.state == RUNNING and job.percent is None:
+            bar.setRange(0, 0)  # busy indicator
+        else:
+            bar.setRange(0, 1000)
+            bar.setValue(int((job.percent or 0) * 10))
+            bar.setFormat(f"{job.percent or 0:.1f}%")
+        state = state_label(job.state)
+        if job.browser and job.state == RUNNING:
+            state += f" (cookies: {job.browser})"
+        self.jtable.item(r, 3).setText(state)
+        self.jtable.item(r, 4).setText(job.detail)
+        color = {FAILED: Qt.GlobalColor.red, DONE: Qt.GlobalColor.darkGreen}.get(job.state)
+        if color:
+            self.jtable.item(r, 3).setForeground(color)
+
+    def _job_line(self, job: Job, text: str) -> None:
+        if job is self.current_log_job:
+            self.log.appendPlainText(text)
+
+    def _job_selected(self) -> None:
+        rows = self.jtable.selectionModel().selectedRows()
+        if not rows:
+            return
+        jid = self.jtable.item(rows[0].row(), 1).data(Qt.ItemDataRole.UserRole)
+        job = next((j for j in self.queue.jobs if j.id == jid), None)
+        self.current_log_job = job
+        self.log.setPlainText("\n".join(job.log) if job else "")
+        self.log.moveCursor(self.log.textCursor().MoveOperation.End)
+
+    def _job_finished(self, job: Job) -> None:
+        if job.project:
+            folder = job.project.folder
+            if isinstance(job, CheckJob):
+                self.status_text[folder] = tr("check failed") if job.error else tr("new: {n}", n=job.new_count)
+            else:
+                self.status_text[folder] = {DONE: tr("updated"), FAILED: tr("finished with errors")}.get(
+                    job.state, state_label(job.state))
+                if job.rate_limited:
+                    self.status_text[folder] = tr("rate-limited (HTTP 429), try again later")
+        if isinstance(job, (CommandJob, UpdateYtdlpJob)):
+            self._show_tool_versions()
+        self.refresh_projects()
+        if self.check_session is not None and job in self.check_session:
+            if all(j.state not in (PENDING, RUNNING) for j in self.check_session):
+                checks = [j for j in self.check_session if j.state != "cancelled"]
+                self.check_session = None
+                self._show_check_results(checks)
+
+    def stop_selected_job(self) -> None:
+        if self.current_log_job:
+            self.current_log_job.cancel()
+
+    def clear_finished(self) -> None:
+        self.queue.clear_finished()
+        self.jtable.setRowCount(0)
+        self.job_rows.clear()
+        jobs = list(self.queue.jobs)
+        self.queue.jobs = []
+        for j in jobs:
+            try:
+                j.line.disconnect(self._job_line)
+            except (RuntimeError, TypeError):
+                pass
+            self.queue.jobs.append(j)
+            self._job_added(j)
+        self.log.clear()
+        self.current_log_job = None
+
+    # ================================================================ misc
+    def _show_tool_versions(self) -> None:
+        exe = shutil.which(self.settings.ytdlp_path)
+        ver = tr("not found")
+        if exe:
+            try:
+                kw = {"creationflags": subprocess.CREATE_NO_WINDOW} if IS_WINDOWS else {}
+                ver = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=20, **kw).stdout.strip()
+            except (OSError, subprocess.SubprocessError):
+                ver = "?"
+        ff = tr("found") if ytdlp.ffmpeg_available() else tr("NOT FOUND")
+        self.tools_label.setText(f"yt-dlp: {ver} · ffmpeg: {ff}")
+
+    def restore_geometry(self) -> None:
+        if self.settings.window_geometry:
+            self.restoreGeometry(QByteArray.fromBase64(self.settings.window_geometry.encode()))
+
+    def closeEvent(self, e: QCloseEvent) -> None:
+        if self.queue.running():
+            r = QMessageBox.question(self, tr("Quit"), tr("Jobs are still running. Stop them and quit?\n"
+                                                          "Unfinished downloads resume next time."))
+            if r != QMessageBox.StandardButton.Yes:
+                e.ignore()
+                return
+            self.queue.cancel_all()
+        self.settings.window_geometry = bytes(self.saveGeometry().toBase64()).decode()
+        self.settings.save()
+        e.accept()

@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+
+# local data that must never be published
+.yt-dnld/
+.yt-dnld.json
+settings.json
+*.lock
+*.log
+*.lnk
