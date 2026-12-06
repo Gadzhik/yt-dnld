@@ -50,7 +50,10 @@ def list_args(url: str, browser: str | None = None) -> list[str]:
 def list_command(src, browser: str | None, exe: str) -> tuple[str, list[str]]:
     """Command that lists a source's videos: Boosty uses our own module, everything else yt-dlp."""
     if src.kind == "boosty":
-        return sys.executable, ["-m", "ytdnld.boosty", "list", src.url, *cookie_args(browser)]
+        cmd = ["list", src.url, *cookie_args(browser)]
+        if getattr(sys, "frozen", False):  # packaged app (exe/AppImage): the app itself runs the lister
+            return sys.executable, ["--boosty", *cmd]
+        return sys.executable, ["-m", "ytdnld.boosty", *cmd]
     return exe, list_args(src.url, browser)
 
 
@@ -64,21 +67,34 @@ def parse_list_line(line: str) -> dict | None:
     return {k: ("" if v in ("NA", "None") else v) for k, v in d.items()}
 
 
+# SponsorBlock categories cut out with "remove": paid promotion, self-promotion, "like and subscribe".
+SPONSORBLOCK_REMOVE = "sponsor,selfpromo,interaction"
+
+
 def download_args(project, src, done_file: Path, browser: str | None = None,
                   only: list[dict] | None = None, batch_file: Path | None = None,
                   exclude: list[str] | None = None) -> list[str]:
     """Download command for one source. only = selected videos [{id, index, url}]."""
     a = [*COMMON, *DOWNLOAD_COMMON]
-    a += ["-f", format_selector(project.quality, project.min_quality),
-          "--merge-output-format", project.container or "mp4"]
-    sort = []
-    if project.quality:
-        sort.append(f"res:{project.quality}")
-    if (project.container or "mp4") == "mp4":
-        sort += ["vcodec:h264", "acodec:m4a"]
-    if sort:
-        a += ["-S", ",".join(sort)]
-    if project.subs_langs.strip():
+    audio = getattr(project, "audio_only", "")
+    if audio:
+        a += ["-f", "ba/b", "-x", "--audio-format", audio, "--audio-quality", "0"]
+    else:
+        a += ["-f", format_selector(project.quality, project.min_quality),
+              "--merge-output-format", project.container or "mp4"]
+        sort = []
+        if project.quality:
+            sort.append(f"res:{project.quality}")
+        if (project.container or "mp4") == "mp4":
+            sort += ["vcodec:h264", "acodec:m4a"]
+        if sort:
+            a += ["-S", ",".join(sort)]
+    sb = getattr(project, "sponsorblock", "")
+    if sb == "mark":
+        a += ["--sponsorblock-mark", "all"]
+    elif sb == "remove":
+        a += ["--sponsorblock-remove", SPONSORBLOCK_REMOVE]
+    if project.subs_langs.strip() and not audio:
         a += ["--write-subs", "--write-auto-subs", "--sub-langs", project.subs_langs.strip(),
               "--extractor-args", "youtube:skip=translated_subs",
               "--convert-subs", "srt", "--sleep-subtitles", "2"]

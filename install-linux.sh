@@ -3,13 +3,16 @@
 # its package manager (pacman, apt, dnf, zypper), creates the Python environment and an app launcher entry.
 #
 #   ./install-linux.sh            install
-#   ./install-linux.sh --no-deps  skip system packages (only Python environment + launcher)
+#   ./install-linux.sh --no-deps    skip system packages (only Python environment + launcher)
+#   ./install-linux.sh --deps-only  only system packages: yt-dlp, ffmpeg, Qt libraries (for the AppImage)
 set -euo pipefail
 
 DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 BIN="$HOME/.local/bin"
 NO_DEPS=0
+DEPS_ONLY=0
 [ "${1:-}" = "--no-deps" ] && NO_DEPS=1
+[ "${1:-}" = "--deps-only" ] && DEPS_ONLY=1
 
 say()  { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m!!\033[0m %s\n' "$*" >&2; }
@@ -123,6 +126,14 @@ if [ "$NO_DEPS" -eq 0 ]; then
             command -v yt-dlp >/dev/null || install_ytdlp_release
             ;;
     esac
+fi
+
+if [ "$DEPS_ONLY" -eq 1 ]; then
+    export PATH="$BIN:$PATH"
+    say "yt-dlp: $(command -v yt-dlp >/dev/null && yt-dlp --version || echo 'NOT FOUND')"
+    say "ffmpeg: $(command -v ffmpeg >/dev/null && echo found || echo 'NOT FOUND')"
+    say "Dependencies installed."
+    exit 0
 fi
 
 # ---------------------------------------------------------------- Python environment

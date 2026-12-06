@@ -78,6 +78,7 @@ class Job(QObject):
         self.step_idx = 0
         self.failed_steps = 0
         self.rate_limited = False
+        self.downloaded = 0  # videos downloaded by this job
         self.proc: QProcess | None = None
         self._buf = {0: b"", 1: b""}
         self._step_out: list[str] = []
@@ -299,7 +300,7 @@ class CheckJob(Job):
 
     def prepare(self) -> None:
         exe = ytdlp.ytdlp_exe(self.settings.ytdlp_path)
-        for src in self.project.sources:
+        for src in self.project.active_sources:
             if src.kind == "other":
                 continue
             items: list[dict] = []
@@ -326,7 +327,7 @@ class CheckJob(Job):
         cat = Catalog.for_project(p)
         union = arch.read_all(p.all_archives())
         total_new = 0
-        for src in p.sources:
+        for src in p.active_sources:
             items = self.listing.get(src.url)
             if not items:
                 continue
@@ -414,6 +415,7 @@ class DownloadJob(Job):
         p = self.project
         cat = Catalog.for_project(p)
         n = cat.import_done_file(self.done_file)
+        self.downloaded = n
         cat.sync_with_archive(arch.read_all(p.all_archives()))
         cat.save()
         for f in (self.done_file, self.batch_file):
@@ -454,7 +456,8 @@ class ScriptJob(Job):
         before = cat.count("downloaded")
         cat.sync_with_archive(arch.read_all(p.all_archives()))
         cat.save()
-        self.detail = tr("newly downloaded: {n}", n=cat.count("downloaded") - before)
+        self.downloaded = cat.count("downloaded") - before
+        self.detail = tr("newly downloaded: {n}", n=self.downloaded)
 
 
 # ---------------------------------------------------------------- arbitrary command

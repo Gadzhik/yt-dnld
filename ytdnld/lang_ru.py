@@ -288,4 +288,82 @@ STRINGS = {
     "The language changes after restarting yt-dnld.": "Язык сменится после перезапуска программы.",
     "No minimum": "Без ограничения",
     "Best": "Лучшее",
+
+    # ---- tray and automatic checks ----
+    "Show yt-dnld": "Показать yt-dnld",
+    "Pause automatic checks": "Приостановить автопроверки",
+    "Settings…": "Настройки…",
+    "automatic checks are off": "автопроверки выключены",
+    "automatic checks are paused": "автопроверки приостановлены",
+    "next check: {t}": "следующая проверка: {t}",
+    "downloads wait for {w}": "скачивание ждёт {w}",
+    "New videos: {n} — downloading": "Новых видео: {n} — скачиваю",
+    "New videos: {n} — downloading at {w}": "Новых видео: {n} — скачаю в {w}",
+    "Click to choose what to download.": "Нажмите, чтобы выбрать, что скачать.",
+    "Automatic download finished": "Автоскачивание завершено",
+    "Downloaded videos: {n}": "Скачано видео: {n}",
+    "jobs with errors: {n}": "задач с ошибками: {n}",
+    "yt-dnld keeps running in the tray. Right-click the icon to quit.":
+        "yt-dnld продолжает работать в трее. Чтобы выйти, щёлкните значок правой кнопкой.",
+
+    # ---- project options ----
+    "Download:": "Скачивать:",
+    "Video": "Видео",
+    "Audio only (m4a)": "Только аудио (m4a)",
+    "Audio only (mp3)": "Только аудио (mp3)",
+    "Audio only — for podcasts, lectures and music. Quality and subtitles are ignored.":
+        "Только аудио — для подкастов, лекций и музыки. Качество и субтитры не учитываются.",
+    "SponsorBlock:": "SponsorBlock:",
+    "Off": "Выключено",
+    "Mark as chapters": "Отмечать главами",
+    "Cut out sponsors, self-promotion and “subscribe” reminders":
+        "Вырезать рекламу, самопиар и просьбы подписаться",
+    "SponsorBlock (YouTube): segments reported by viewers. Cutting needs ffmpeg.":
+        "SponsorBlock (YouTube): фрагменты, отмеченные зрителями. Для вырезания нужен ffmpeg.",
+    "YouTube channels also:": "Для каналов YouTube ещё:",
+    "Shorts": "Shorts",
+    "Past live streams": "Прошедшие трансляции",
+
+    # ---- settings tabs ----
+    "General": "Основное",
+    "Automatic": "Автоматически",
+    "Notifications": "Уведомления",
+    "Check for new videos:": "Проверять новые видео:",
+    "every hour": "каждый час",
+    "every 3 hours": "каждые 3 часа",
+    "every 6 hours": "каждые 6 часов",
+    "every 12 hours": "каждые 12 часов",
+    "once a day": "раз в день",
+    "Download new videos automatically:": "Скачивать новые видео автоматически:",
+    "No — only notify": "Нет — только уведомлять",
+    "Yes, right away": "Да, сразу",
+    "Yes, but only during the hours below": "Да, но только в указанные часы",
+    "Download hours:": "Часы скачивания:",
+    "Videos found outside these hours are downloaded when the window opens. Projects with their own script run "
+    "it. Videos marked “skip” are never downloaded.":
+        "Видео, найденные вне этих часов, скачаются, когда наступит нужное время. Для проектов со своим скриптом "
+        "запускается скрипт. Видео с пометкой «пропускать» не скачиваются.",
+    "Closing the window keeps yt-dnld running in the tray": "При закрытии окна yt-dnld остаётся работать в трее",
+    "Start yt-dnld (in the tray) when I log in": "Запускать yt-dnld (в трее) при входе в систему",
+    "Download hours must look like 01:00-07:00.": "Часы скачивания нужно указать в виде 01:00-07:00.",
+    "Could not change autostart: {e}": "Не удалось изменить автозапуск: {e}",
+    "Desktop notifications": "Уведомления на рабочем столе",
+    "Shown when an automatic check finds new videos and when automatic downloads finish.":
+        "Появляются, когда автопроверка находит новые видео и когда заканчивается автоскачивание.",
+    "ntfy topic URL:": "Адрес темы ntfy:",
+    "Push notifications to your phone with the free ntfy app: subscribe to the same topic there. Pick a "
+    "hard-to-guess topic name — anyone who knows it can read it.":
+        "Уведомления на телефон через бесплатное приложение ntfy: подпишитесь там на ту же тему. Выберите "
+        "трудноугадываемое имя темы — её может читать любой, кто знает имя.",
+    "Telegram bot token:": "Токен Telegram-бота:",
+    "Telegram chat ID:": "ID чата Telegram:",
+    "Create a bot with @BotFather, send it any message, then open "
+    "https://api.telegram.org/bot<token>/getUpdates to find your chat ID.":
+        "Создайте бота через @BotFather, отправьте ему любое сообщение и откройте "
+        "https://api.telegram.org/bot<token>/getUpdates — там будет ID вашего чата.",
+    "Send a test notification": "Отправить тестовое уведомление",
+    "Test notification: notifications work.": "Тестовое уведомление: уведомления работают.",
+    "No notification service is set.": "Не настроен ни один способ уведомлений.",
+    "Could not send:": "Не удалось отправить:",
+    "Sent. Check your phone.": "Отправлено. Проверьте телефон.",
 }

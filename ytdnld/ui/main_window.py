@@ -3,16 +3,17 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QByteArray, Qt, QTimer
+from PySide6.QtCore import QByteArray, QProcess, Qt, QTimer
 from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
-from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLabel, QMainWindow, QMenu,
-                               QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QSplitter, QTableWidget,
-                               QTableWidgetItem, QToolBar, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QHBoxLayout, QHeaderView, QLabel, QMainWindow, QMenu,
+                               QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QSplitter, QSystemTrayIcon,
+                               QTableWidget, QTableWidgetItem, QToolBar, QVBoxLayout, QWidget)
 
 from .. import __version__
-from .. import ytdlp
+from .. import notify, ytdlp
 from ..catalog import DOWNLOADED, NEW, Catalog
 from ..config import IS_WINDOWS, Settings
 from ..i18n import tr
@@ -21,9 +22,10 @@ from ..jobs import (DONE, FAILED, PENDING, RUNNING, CheckJob, CommandJob, Downlo
                     UpdateYtdlpJob, state_label)
 from ..platform_info import distro, install_command, system_update_command
 from ..project import Project
+from ..schedule import format_time, in_window, is_due, next_check
 from .catalog_dialog import CatalogDialog
 from .check_dialog import CheckDialog
-from .common import app_icon, open_path
+from .common import RESOURCES, app_icon, open_path
 from .import_dialog import ImportDialog
 from .project_dialog import ProjectDialog
 from .settings_dialog import SettingsDialog
@@ -46,16 +48,31 @@ class MainWindow(QMainWindow):
         self.check_unchecked: list[Project] = []
         self.job_rows: dict[str, int] = {}
         self.current_log_job: Job | None = None
+        # automatic checks
+        self.check_auto = False  # the running check session was started by the timer
+        self.auto_results: list[CheckJob] = []  # last automatic check with new videos
+        self.auto_results_open = False  # results not yet shown to / handled by the user
+        self.pending_auto_download = False  # waiting for the download window
+        self.auto_jobs: list[Job] = []
+        self._quitting = False
+        self._tray_hint_shown = False
 
         self.setWindowTitle(tr("yt-dnld {v} — download and update channels and playlists", v=__version__))
         self.setWindowIcon(app_icon())
         self.resize(1250, 800)
         self._build_ui()
+        self._build_tray()
         self.queue.added.connect(self._job_added)
         self.queue.changed.connect(self._job_changed)
         self.queue.job_finished.connect(self._job_finished)
         self.load_projects()
         QTimer.singleShot(200, self._show_tool_versions)
+        self.auto_timer = QTimer(self)
+        self.auto_timer.setInterval(60_000)
+        self.auto_timer.timeout.connect(self._tick)
+        self.auto_timer.start()
+        QTimer.singleShot(30_000, self._tick)  # first automatic check shortly after start
+        self._update_tray_tooltip()
 
     # ================================================================ UI
     def _build_ui(self) -> None:
@@ -157,8 +174,152 @@ class MainWindow(QMainWindow):
         split.addWidget(self.log)
         split.setSizes([360, 220, 220])
 
+        self.auto_label = QLabel()
+        self.statusBar().addPermanentWidget(self.auto_label)
         self.tools_label = QLabel()
         self.statusBar().addPermanentWidget(self.tools_label)
+
+    # ================================================================ tray
+    def _build_tray(self) -> None:
+        self.tray: QSystemTrayIcon | None = None
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            return
+        self.tray = QSystemTrayIcon(app_icon(), self)
+        m = QMenu(self)
+        m.addAction(tr("Show yt-dnld"), self.show_window)
+        m.addAction(tr("Check for new videos"), self.check_all)
+        m.addAction(tr("Download new everywhere"), self.download_all)
+        m.addSeparator()
+        self.pause_action = m.addAction(tr("Pause automatic checks"))
+        self.pause_action.setCheckable(True)
+        self.pause_action.setChecked(self.settings.auto_paused)
+        self.pause_action.toggled.connect(self._set_paused)
+        m.addAction(tr("Settings…"), lambda: self.open_settings(tab=1))
+        m.addSeparator()
+        m.addAction(tr("Quit"), self.quit_app)
+        self.tray.setContextMenu(m)
+        self.tray.activated.connect(self._tray_activated)
+        self.tray.messageClicked.connect(self._message_clicked)
+        self.tray.show()
+
+    def _tray_activated(self, reason) -> None:
+        if reason in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick):
+            if self.isVisible() and not self.isMinimized() and reason == QSystemTrayIcon.ActivationReason.Trigger:
+                self.hide()
+            else:
+                self.show_window()
+
+    def show_window(self) -> None:
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+        if self.auto_results_open and not self.pending_auto_download and self.check_session is None:
+            self._open_auto_results()
+
+    def _message_clicked(self) -> None:
+        self.show_window()
+
+    def _open_auto_results(self) -> None:
+        self.auto_results_open = False
+        checks = [c for c in self.auto_results if c.new_count]
+        if checks:
+            self.check_unchecked = []
+            self._show_check_results(checks)
+
+    def _set_paused(self, paused: bool) -> None:
+        self.settings.auto_paused = paused
+        self.settings.save()
+        self._update_tray_tooltip()
+
+    def quit_app(self) -> None:
+        self._quitting = True
+        if not self.close():
+            self._quitting = False
+
+    def notify_desktop(self, title: str, text: str, force: bool = False) -> None:
+        if not (force or self.settings.notify_desktop):
+            return
+        if self.tray:
+            self.tray.showMessage(title, text, app_icon(), 15000)
+        elif not IS_WINDOWS and shutil.which("notify-send"):
+            QProcess.startDetached("notify-send", ["-a", "yt-dnld", "-i", str(RESOURCES / "icon.png"), title, text])
+
+    def notify(self, title: str, text: str) -> None:
+        self.notify_desktop(title, text)
+        notify.send_remote_async(self.settings, title, text)
+
+    def _update_tray_tooltip(self) -> None:
+        s = self.settings
+        if not s.auto_check_hours:
+            state = tr("automatic checks are off")
+        elif s.auto_paused:
+            state = tr("automatic checks are paused")
+        else:
+            nxt = next_check(s.last_auto_check, s.auto_check_hours, datetime.now())
+            state = tr("next check: {t}", t=nxt.strftime("%H:%M") if nxt else "—")
+        if self.pending_auto_download:
+            state += " · " + tr("downloads wait for {w}", w=s.download_window)
+        self.auto_label.setText(state)
+        if self.tray:
+            self.tray.setToolTip(f"yt-dnld — {state}")
+
+    # ================================================================ automatic checks
+    def _tick(self) -> None:
+        s = self.settings
+        now = datetime.now()
+        if self.pending_auto_download and in_window(s.download_window, now):
+            self.pending_auto_download = False
+            self._auto_download(self.auto_results)
+        if (s.auto_check_hours and not s.auto_paused and self.check_session is None
+                and is_due(s.last_auto_check, s.auto_check_hours, now)):
+            s.last_auto_check = format_time(now)
+            s.save()
+            self._start_check([p for p in self.projects if Path(p.folder).exists()], auto=True)
+        self._update_tray_tooltip()
+
+    def _auto_check_done(self, checks: list[CheckJob]) -> None:
+        s = self.settings
+        found = [c for c in checks if c.new_count]
+        self.auto_results = found
+        total = sum(c.new_count for c in found)
+        if not total:
+            self._update_tray_tooltip()
+            return
+        text = ", ".join(f"{c.project.name}: {c.new_count}" for c in found)
+        mode = s.auto_download
+        if mode == "always" or (mode == "window" and in_window(s.download_window, datetime.now())):
+            self._auto_download(found)
+            title = tr("New videos: {n} — downloading", n=total)
+        elif mode == "window":
+            self.pending_auto_download = True
+            title = tr("New videos: {n} — downloading at {w}", n=total, w=s.download_window)
+        else:
+            self.auto_results_open = True
+            title = tr("New videos: {n}", n=total)
+            text += "\n" + tr("Click to choose what to download.")
+        self.notify(title, text)
+        self._update_tray_tooltip()
+
+    def _auto_download(self, checks: list[CheckJob]) -> None:
+        self.auto_results_open = False
+        for c in checks:
+            p = c.project
+            if p.mode == "script":
+                job = ScriptJob(self.settings, p)
+                if self.queue.submit(job):
+                    self.auto_jobs.append(job)
+            else:
+                self.auto_jobs += self.download_project(p, {url: [] for url, v in c.new.items() if v})
+        self._update_tray_tooltip()
+
+    def _auto_jobs_finished(self) -> None:
+        jobs, self.auto_jobs = self.auto_jobs, []
+        n = sum(getattr(j, "downloaded", 0) for j in jobs)
+        failed = sum(1 for j in jobs if j.state == FAILED)
+        text = tr("Downloaded videos: {n}", n=n)
+        if failed:
+            text += " · " + tr("jobs with errors: {n}", n=failed)
+        self.notify(tr("Automatic download finished"), text)
 
     # ================================================================ projects
     def load_projects(self) -> None:
@@ -342,16 +503,21 @@ class MainWindow(QMainWindow):
         m.exec(self.ptable.viewport().mapToGlobal(pos))
 
     # ================================================================ actions
-    def download_project(self, p: Project, plan: dict | None = None) -> None:
-        """plan: {url: [videos] | []} — [] means "everything new per the archive"; None = all sources."""
+    def download_project(self, p: Project, plan: dict | None = None) -> list[Job]:
+        """plan: {url: [videos] | []} — [] means "everything new per the archive"; None = all sources.
+        Returns the jobs that were queued."""
+        jobs: list[Job] = []
         if p.mode == "script":
-            self.queue.submit(ScriptJob(self.settings, p))
-            return
-        for src in p.sources:
+            job = ScriptJob(self.settings, p)
+            return [job] if self.queue.submit(job) else []
+        for src in p.active_sources:
             if src.kind == "other" or (plan is not None and src.url not in plan):
                 continue
             only = plan.get(src.url) if plan else None
-            self.queue.submit(DownloadJob(self.settings, p, src, only or None))
+            job = DownloadJob(self.settings, p, src, only or None)
+            if self.queue.submit(job):
+                jobs.append(job)
+        return jobs
 
     def download_selected(self) -> None:
         for p in self._need_selection():
@@ -374,15 +540,19 @@ class MainWindow(QMainWindow):
         if ps:
             self._start_check(ps)
 
-    def _start_check(self, projects: list[Project]) -> None:
+    def _start_check(self, projects: list[Project], auto: bool = False) -> None:
         if self.check_session is not None:
-            QMessageBox.information(self, tr("Check"), tr("A check is already running."))
+            if not auto:
+                QMessageBox.information(self, tr("Check"), tr("A check is already running."))
             return
         if not projects:
-            QMessageBox.information(self, tr("Check"), tr("No projects yet. Add a new one or import downloaded folders."))
+            if not auto:
+                QMessageBox.information(self, tr("Check"),
+                                        tr("No projects yet. Add a new one or import downloaded folders."))
             return
+        self.check_auto = auto
         self.check_session = []
-        self.check_unchecked = [p for p in projects if not p.can_check]
+        self.check_unchecked = [] if auto else [p for p in projects if not p.can_check]
         for p in projects:
             if p.can_check:
                 job = CheckJob(self.settings, p)
@@ -392,7 +562,8 @@ class MainWindow(QMainWindow):
         self.refresh_projects()
         if not self.check_session:
             self.check_session = None
-            self._show_check_results([])
+            if not auto:
+                self._show_check_results([])
 
     def _show_check_results(self, checks: list[CheckJob]) -> None:
         dlg = CheckDialog(checks, self.check_unchecked, self)
@@ -404,9 +575,12 @@ class MainWindow(QMainWindow):
                     self.download_project(p, plan)
         self.refresh_projects()
 
-    def open_settings(self) -> None:
-        SettingsDialog(self.settings, self).exec()
+    def open_settings(self, tab: int = 0) -> None:
+        if not self.isVisible():
+            self.show_window()
+        SettingsDialog(self.settings, self, tab).exec()
         self.queue.pump()
+        self._update_tray_tooltip()
 
     def open_help(self) -> None:
         if DOCS.exists():
@@ -500,7 +674,14 @@ class MainWindow(QMainWindow):
             if all(j.state not in (PENDING, RUNNING) for j in self.check_session):
                 checks = [j for j in self.check_session if j.state != "cancelled"]
                 self.check_session = None
-                self._show_check_results(checks)
+                if self.check_auto:
+                    self.check_auto = False
+                    self._auto_check_done(checks)
+                else:
+                    self._show_check_results(checks)
+        if self.auto_jobs and job in self.auto_jobs and all(j.state not in (PENDING, RUNNING)
+                                                            for j in self.auto_jobs):
+            self._auto_jobs_finished()
 
     def stop_selected_job(self) -> None:
         if self.current_log_job:
@@ -540,6 +721,17 @@ class MainWindow(QMainWindow):
             self.restoreGeometry(QByteArray.fromBase64(self.settings.window_geometry.encode()))
 
     def closeEvent(self, e: QCloseEvent) -> None:
+        self.settings.window_geometry = bytes(self.saveGeometry().toBase64()).decode()
+        if not self._quitting and self.tray and self.settings.close_to_tray:
+            # Keep running in the tray: automatic checks and downloads continue.
+            self.settings.save()
+            self.hide()
+            e.ignore()
+            if not self._tray_hint_shown:
+                self._tray_hint_shown = True
+                self.tray.showMessage("yt-dnld", tr("yt-dnld keeps running in the tray. Right-click the icon "
+                                                    "to quit."), app_icon(), 8000)
+            return
         if self.queue.running():
             r = QMessageBox.question(self, tr("Quit"), tr("Jobs are still running. Stop them and quit?\n"
                                                           "Unfinished downloads resume next time."))
@@ -547,6 +739,8 @@ class MainWindow(QMainWindow):
                 e.ignore()
                 return
             self.queue.cancel_all()
-        self.settings.window_geometry = bytes(self.saveGeometry().toBase64()).decode()
         self.settings.save()
+        if self.tray:
+            self.tray.hide()
         e.accept()
+        QTimer.singleShot(0, QApplication.quit)

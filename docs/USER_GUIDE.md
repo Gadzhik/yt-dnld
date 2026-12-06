@@ -7,6 +7,8 @@
 - [Downloading](#downloading)
 - [Video log](#video-log)
 - [Project menu](#project-menu)
+- [Tray and automatic checks](#tray-and-automatic-checks)
+- [Notifications](#notifications)
 - [Settings](#settings)
 - [Updating yt-dlp](#updating-yt-dlp)
 - [Keyboard shortcuts](#keyboard-shortcuts)
@@ -68,6 +70,9 @@ version and whether ffmpeg was found.
 | Container | `mp4` or `mkv` |
 | Subtitles | Comma-separated language codes (`en,ru`); empty for none |
 | Embed subtitles / Embed thumbnail | Put subtitles and the thumbnail inside the video file |
+| Download | *Video*, or *Audio only (m4a / mp3)* for podcasts, lectures and music (quality and subtitles are then ignored) |
+| SponsorBlock | YouTube only. *Mark as chapters* adds chapters for sponsor segments; *Cut out* removes paid promotion, self-promotion and “like and subscribe” reminders (needs ffmpeg). Segments come from the [SponsorBlock](https://sponsor.ajay.app) community |
+| YouTube channels also: Shorts / Past live streams | Besides the channel's *Videos* tab, also check and download its *Shorts* and/or *Live* tab. They use the channel's archive and folder |
 | Cookies | *Auto* (no cookies, browsers on error), *Never*, or *Always from browser X* |
 
 **Advanced** (collapsed by default; mostly for imported projects)
@@ -172,7 +177,47 @@ Right-click a project:
 | Rescan folder… | Detect URLs, archives and scripts again and review the result |
 | Remove from yt-dnld… | Forget the project. Files stay on disk |
 
+## Tray and automatic checks
+
+yt-dnld puts its icon in the system tray (Windows notification area; on Linux the tray of your panel —
+GNOME needs the *AppIndicator* extension, Omarchy/Hyprland shows it in Waybar). Closing the window keeps
+the app running there; the status bar and the tray tooltip show when the next check runs.
+
+Tray icon: click — show or hide the window; right-click menu — *Show yt-dnld*, *Check for new videos*,
+*Download new everywhere*, *Pause automatic checks*, *Settings…*, *Quit*.
+
+**Automatic checks** (Settings → *Automatic*):
+
+| Setting | Description |
+|---|---|
+| Check for new videos | Off, every hour, 3, 6 (default), 12 hours or once a day. The first check runs about 30 seconds after start if it is due |
+| Download new videos automatically | *No — only notify* (default): click the notification to open the usual results dialog. *Yes, right away*. *Yes, but only during the hours below* |
+| Download hours | Daily window such as `01:00-07:00` (may cross midnight: `23:00-06:00`). Videos found outside the window are downloaded when it opens |
+| Closing the window keeps yt-dnld running in the tray | Otherwise closing quits |
+| Start yt-dnld (in the tray) when I log in | Windows: shortcut in the Startup folder. Linux: `~/.config/autostart/yt-dnld.desktop` (GNOME, KDE, Xfce, Hyprland with uwsm; plain Hyprland: add `exec-once = yt-dnld --minimized` to its config) |
+
+Automatic downloads take everything new from each source (by the archive), skip videos marked *skip*, and
+run the script of projects in script mode. When they finish, a notification shows how many videos were
+downloaded. Starting yt-dnld again while it runs in the tray just shows its window.
+
+## Notifications
+
+Settings → *Notifications*:
+
+- **Desktop notifications** — shown by the tray icon (Linux without a tray: `notify-send`).
+- **ntfy** — free push notifications to your phone: install the [ntfy app](https://ntfy.sh), subscribe to a
+  topic with a hard-to-guess name and enter its URL, e.g. `https://ntfy.sh/my-videos-k3j9`. Your own ntfy
+  server works too.
+- **Telegram** — create a bot with @BotFather, send it any message, open
+  `https://api.telegram.org/bot<token>/getUpdates` to find the chat ID, enter token and chat ID.
+
+**Send a test notification** checks the configuration. Notifications are sent when an automatic check finds
+new videos and when automatic downloads finish (manual checks don't notify — you see the results anyway).
+
 ## Settings
+
+Settings has three tabs: *General* (below), [*Automatic*](#tray-and-automatic-checks) and
+[*Notifications*](#notifications).
 
 | Setting | Description |
 |---|---|

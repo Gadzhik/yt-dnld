@@ -10,3 +10,8 @@ settings.json
 *.lock
 *.log
 *.lnk
+
+# build output (published as release assets, not in git)
+build/
+dist/
+*.spec.bak

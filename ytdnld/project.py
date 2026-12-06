@@ -48,6 +48,10 @@ class Project:
     embed_subs: bool = True
     embed_thumbnail: bool = True
     container: str = "mp4"
+    audio_only: str = ""  # "" = video; "m4a" / "mp3" = audio only (podcasts, lectures)
+    sponsorblock: str = ""  # "" = off; "mark" = chapters for sponsor segments; "remove" = cut them out
+    include_shorts: bool = False  # YouTube channels: also the Shorts tab
+    include_streams: bool = False  # YouTube channels: also past live streams
     cookies_browser: str = ""  # "" = no cookies (auto-pick a browser on error), "none" = never
     extra_args: str = ""
     script_windows: str = ""
@@ -91,6 +95,22 @@ class Project:
     def video_dir_for(self, src: Source | None) -> Path:
         d = (src.video_dir if src and src.video_dir else "") or self.video_dir
         return self.path / d if d else self.path
+
+    @property
+    def active_sources(self) -> list[Source]:
+        """Sources to check and download: the configured ones plus the Shorts / Live tabs of YouTube channels
+        when enabled. Extra tabs share the archive and folder of their channel."""
+        out: list[Source] = []
+        for s in self.sources:
+            out.append(s)
+            base = channel_base(s.url) if s.kind == "channel" else ""
+            if not base:
+                continue
+            for on, tab in ((self.include_shorts, "shorts"), (self.include_streams, "streams")):
+                url = f"{base}/{tab}"
+                if on and all(x.url != url for x in self.sources):
+                    out.append(Source(url, s.archive, s.video_dir))
+        return out
 
     @property
     def can_check(self) -> bool:
@@ -143,6 +163,13 @@ KNOWN_HOSTS = {
 def _netloc(url: str) -> str:
     m = re.match(r"https?://([^/?#]+)", url.strip(), re.IGNORECASE)
     return m.group(1).lower().removeprefix("www.").removeprefix("m.") if m else ""
+
+
+def channel_base(url: str) -> str:
+    """https://www.youtube.com/@name/videos -> https://www.youtube.com/@name ("" if not a YouTube channel tab)."""
+    m = re.match(r"^(https?://(?:www\.|m\.)?youtube\.com/(?:@[^/?#]+|channel/[^/?#]+|c/[^/?#]+|user/[^/?#]+))"
+                 r"(?:/(?:videos|featured))?/?$", url.strip(), re.IGNORECASE)
+    return m.group(1) if m else ""
 
 
 def host_name(url: str) -> str:

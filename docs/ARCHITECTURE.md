@@ -12,6 +12,9 @@ ytdnld/
   i18n.py              tr(), set_language(); English strings are the keys
   lang_ru.py           Russian translation table
   platform_info.py     OS / Linux distribution detection, install and update commands per distribution
+  schedule.py          when automatic checks are due, download time windows
+  notify.py            ntfy and Telegram notifications
+  autostart.py         start at login (Windows Startup shortcut, XDG autostart)
   project.py           Project and Source models, .yt-dnld.json, host/kind detection, templates
   ytdlp.py             yt-dlp command lines, format selector, progress/list parsing, error classes, browsers
   boosty.py            Boosty API lister (python -m ytdnld.boosty list URL)
@@ -34,6 +37,11 @@ tools/
   list_strings.py      lists tr() strings; --missing ru shows untranslated ones
   make_screenshots.py  renders docs/screenshots from made-up demo projects
   test_linux_docker.sh runs install-linux.sh + a GUI start on Xvfb + the tests in Docker for several distributions
+  build_windows.ps1    builds dist/yt-dnld-<version>-windows-x64.zip (PyInstaller)
+  build_appimage.sh    builds dist/yt-dnld-<version>-x86_64.AppImage in Docker (Ubuntu 22.04 base)
+packaging/
+  yt-dnld.spec         PyInstaller spec shared by both builds; launcher.py is its entry point
+  aur/PKGBUILD         Arch / AUR package (installs from the release tarball)
 docs/                  this documentation
 ```
 

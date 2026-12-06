@@ -22,6 +22,15 @@ same folder holds `yt-dnld.lock`, which prevents a second instance from starting
 | `default_subs` | `"en,ru"` | Subtitle languages for new projects |
 | `ytdlp_path` | `"yt-dlp"` | yt-dlp executable |
 | `window_geometry` | | Saved window position and size |
+| `auto_check_hours` | `6` | Automatic check interval in hours, `0` = off |
+| `auto_paused` | `false` | Automatic checks paused from the tray menu |
+| `last_auto_check` | | Time of the last automatic check |
+| `auto_download` | `"off"` | `off`, `always` or `window` |
+| `download_window` | `"01:00-07:00"` | Daily hours for `window` downloads |
+| `close_to_tray` | `true` | Closing the window keeps the app in the tray |
+| `notify_desktop` | `true` | Desktop notifications |
+| `ntfy_url` | | ntfy topic URL |
+| `telegram_token`, `telegram_chat` | | Telegram bot token and chat ID (stored in plain text in this file) |
 
 Everything is editable in **Settings**; editing the file by hand while yt-dnld is closed is fine too.
 
@@ -42,6 +51,9 @@ computer and imported there.
 | `output_template` | yt-dlp output template; empty = automatic |
 | `quality`, `min_quality` | Max and min video height |
 | `container` | `mp4` or `mkv` |
+| `audio_only` | `""` (video), `"m4a"` or `"mp3"` |
+| `sponsorblock` | `""`, `"mark"` (chapters) or `"remove"` (cut sponsor, selfpromo, interaction) |
+| `include_shorts`, `include_streams` | Also the Shorts / Live tabs of YouTube channel sources |
 | `subs_langs`, `embed_subs`, `embed_thumbnail` | Subtitles and embedding |
 | `cookies_browser` | `""` auto, `"none"`, or a browser name; set automatically when a browser worked |
 | `extra_args` | Additional yt-dlp arguments |

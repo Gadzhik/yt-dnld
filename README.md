@@ -28,6 +28,9 @@ English (default) and Russian.
 
 ## Features
 
+- **Runs in the tray and checks on its own** every 1–24 hours. A desktop notification (and optionally a push
+  to your phone via [ntfy](https://ntfy.sh) or Telegram) tells you what is new. New videos can be downloaded
+  automatically — right away or only during the hours you choose (e.g. at night). Optional start at login.
 - **Projects.** A project is a folder plus one or more URLs (channels, playlists, Boosty blogs). Several
   playlists can live in one project.
 - **Parallel downloads** with a progress bar, a live log and a *Stop* button per job. Stopped downloads
@@ -41,6 +44,8 @@ English (default) and Russian.
   already have.
 - **Two download modes:** yt-dnld runs yt-dlp itself, or it runs the project's own script (for projects with
   custom logic). New videos are detected by yt-dnld in both modes.
+- **Per-project options:** audio only (m4a/mp3) for podcasts and lectures, SponsorBlock (mark or cut out
+  sponsor segments), and the Shorts / past live streams tabs of YouTube channels.
 - **Quality rules:** preferred maximum (e.g. 1080p) and a minimum (default 720p). If 720p is missing the
   nearest higher quality is used; if a video has nothing at 720p or above, the best available (e.g. 480p).
 - **Browser cookies on demand:** when a site asks to sign in (bot check, 403/429, age or members-only), the
@@ -48,7 +53,24 @@ English (default) and Russian.
 - **Update yt-dlp** from the toolbar (handles winget installs, including modified portable packages).
 - Projects, settings and window size persist between launches; only one instance runs at a time.
 
-## Quick start
+## Download
+
+Ready-made builds are on the [Releases page](https://github.com/Gadzhik/yt-dnld/releases):
+
+| System | File | How to run |
+|---|---|---|
+| Windows 10/11 x64 | `yt-dnld-<version>-windows-x64.zip` | Unzip anywhere and run `yt-dnld\yt-dnld.exe`. Python is not needed |
+| Linux x86_64 | `yt-dnld-<version>-x86_64.AppImage` | `chmod +x yt-dnld-*.AppImage && ./yt-dnld-*.AppImage` |
+| Arch / Omarchy | [`packaging/aur/PKGBUILD`](packaging/aur/PKGBUILD) | `makepkg -si` in a folder with the PKGBUILD |
+
+The builds contain the app only: **yt-dlp and ffmpeg must be installed** —
+Windows: `winget install yt-dlp.yt-dlp yt-dlp.FFmpeg`; Linux: `./install-linux.sh --deps-only` from the
+source tree or your package manager (see below). If the AppImage does not start, run it with
+`--appimage-extract-and-run` (systems without FUSE).
+
+To build yourself: `tools\build_windows.ps1` (Windows) and `tools/build_appimage.sh` (Linux, needs Docker).
+
+## Quick start (from source)
 
 ### Windows
 
@@ -139,6 +161,10 @@ yt-dlp arguments for that case.
 ```
 
 ## License and credits
+
+yt-dnld is free software under the [MIT License](LICENSE): anyone may use, copy, modify and
+distribute it.
+
 
 yt-dnld drives [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [FFmpeg](https://ffmpeg.org/); the GUI uses
 [Qt for Python (PySide6)](https://doc.qt.io/qtforpython/). Download only content you have the right to

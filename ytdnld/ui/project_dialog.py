@@ -126,6 +126,26 @@ class ProjectDialog(QDialog):
         self.container.addItems(["mp4", "mkv"])
         self.container.setCurrentText(p.container or "mp4")
         f2.addRow(tr("Container:"), self.container)
+        self.audio = _combo([("", tr("Video")), ("m4a", tr("Audio only (m4a)")), ("mp3", tr("Audio only (mp3)"))],
+                            p.audio_only)
+        self.audio.setToolTip(tr("Audio only — for podcasts, lectures and music. Quality and subtitles are ignored."))
+        f2.addRow(tr("Download:"), self.audio)
+        self.sponsor = _combo([("", tr("Off")), ("mark", tr("Mark as chapters")),
+                               ("remove", tr("Cut out sponsors, self-promotion and “subscribe” reminders"))],
+                              p.sponsorblock)
+        self.sponsor.setToolTip(tr("SponsorBlock (YouTube): segments reported by viewers. Cutting needs ffmpeg."))
+        f2.addRow(tr("SponsorBlock:"), self.sponsor)
+        self.shorts = QCheckBox(tr("Shorts"))
+        self.shorts.setChecked(p.include_shorts)
+        self.streams = QCheckBox(tr("Past live streams"))
+        self.streams.setChecked(p.include_streams)
+        r3 = QHBoxLayout()
+        r3.addWidget(self.shorts)
+        r3.addWidget(self.streams)
+        r3.addStretch()
+        tabs_lbl = tr("YouTube channels also:")
+        f2.addRow(tabs_lbl, r3)
+        self.audio.currentIndexChanged.connect(self._audio_changed)
         self.subs = QLineEdit(p.subs_langs)
         self.subs.setPlaceholderText(tr("en,ru — empty for no subtitles"))
         f2.addRow(tr("Subtitles:"), self.subs)
@@ -190,11 +210,17 @@ class ProjectDialog(QDialog):
         lay.addWidget(bb)
         self._update_kinds()
         self._mode_changed()
+        self._audio_changed()
 
     def _toggle_adv(self, on: bool) -> None:
         self.adv.setVisible(on)
         self.adv_btn.setText(("▾ " if on else "▸ ") + tr("Advanced"))
         self.adjustSize()
+
+    def _audio_changed(self) -> None:
+        video = not self.audio.currentData()
+        for w in (self.quality, self.min_quality, self.container, self.subs, self.embed_subs):
+            w.setEnabled(video)
 
     def _mode_changed(self) -> None:
         script = self.mode.currentData() == "script"
@@ -220,6 +246,10 @@ class ProjectDialog(QDialog):
         p.subs_langs = self.subs.text().strip()
         p.embed_subs = self.embed_subs.isChecked()
         p.embed_thumbnail = self.embed_thumb.isChecked()
+        p.audio_only = self.audio.currentData()
+        p.sponsorblock = self.sponsor.currentData()
+        p.include_shorts = self.shorts.isChecked()
+        p.include_streams = self.streams.isChecked()
         p.archive = self.archive.text().strip() or "archive.txt"
         p.video_dir = self.video_dir.text().strip()
         p.output_template = self.template.text().strip()

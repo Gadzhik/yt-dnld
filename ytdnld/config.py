@@ -35,6 +35,18 @@ class Settings:
     ytdlp_path: str = "yt-dlp"
     window_geometry: str = ""
     language: str = "en"
+    # automatic checks and the tray
+    auto_check_hours: int = 6  # 0 = off
+    auto_paused: bool = False
+    last_auto_check: str = ""
+    auto_download: str = "off"  # off | always | window
+    download_window: str = "01:00-07:00"
+    close_to_tray: bool = True
+    # notifications
+    notify_desktop: bool = True
+    ntfy_url: str = ""  # full topic URL, e.g. https://ntfy.sh/my-videos
+    telegram_token: str = ""
+    telegram_chat: str = ""
 
     @classmethod
     def load(cls, path: Path | None = None) -> "Settings":

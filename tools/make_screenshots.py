@@ -171,7 +171,7 @@ def main() -> int:
         d.urls.setPlainText("https://www.youtube.com/@linuxtips-demo\nhttps://boosty.to/drawing-demo?postsTagsIds=101,202")
         shot(d, "new-project.png")
         shot(CatalogDialog(linux), "video-log.png", (1000, 520))
-        shot(SettingsDialog(s), "settings.png")
+        shot(SettingsDialog(s, tab=1), "settings.png")
         job.state = DONE  # demo job: nothing to stop
         w.close()
     finally:
