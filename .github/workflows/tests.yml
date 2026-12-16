@@ -1,5 +1,5 @@
-# Runs the test suite on Windows and Linux. Builds are made manually (tools/build_windows.ps1,
-# tools/build_appimage.sh), not here.
+# Runs the test suite on Windows and Linux. Builds: build.yml (manual run or v* tag), or locally with
+# tools/build_windows.ps1 and tools/build_appimage.sh.
 name: tests
 
 on:

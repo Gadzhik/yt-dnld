@@ -1,0 +1,44 @@
+# Builds the Linux AppImage and the Windows zip with the same scripts used locally
+# (tools/build_appimage.sh, tools/build_windows.ps1). Run it by hand from the Actions tab
+# (or `gh workflow run build.yml`), or push a v* tag. The files are attached to the run as artifacts.
+name: build
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  appimage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: tools/build_appimage.sh
+      - uses: actions/upload-artifact@v5
+        with:
+          name: yt-dnld-linux-appimage
+          path: dist/*.AppImage
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: venv with pytest (the build script runs the tests)
+        run: |
+          python -m venv .venv
+          .venv\Scripts\python.exe -m pip install -q pytest
+      - run: powershell -ExecutionPolicy Bypass -File tools\build_windows.ps1
+        env:
+          QT_QPA_PLATFORM: offscreen
+      - uses: actions/upload-artifact@v5
+        with:
+          name: yt-dnld-windows-x64
+          path: dist/*.zip
+          if-no-files-found: error

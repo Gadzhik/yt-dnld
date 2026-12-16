@@ -4,6 +4,7 @@ from __future__ import annotations
 import locale
 import os
 import shutil
+import sys
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -141,9 +142,11 @@ class Job(QObject):
         env = QProcessEnvironment.systemEnvironment()
         env.insert("PYTHONIOENCODING", "utf-8")
         env.insert("PYTHONUTF8", "1")
-        # so that `python -m ytdnld.boosty` finds the package from any working directory
-        pkg_root = str(Path(__file__).resolve().parents[1])
-        env.insert("PYTHONPATH", pkg_root + os.pathsep + env.value("PYTHONPATH", ""))
+        # so that `python -m ytdnld.boosty` finds the package from any working directory (source form only:
+        # the packaged app runs `yt-dnld --boosty`, and its bundle folder must not leak into other Pythons)
+        if not getattr(sys, "frozen", False):
+            pkg_root = str(Path(__file__).resolve().parents[1])
+            env.insert("PYTHONPATH", pkg_root + os.pathsep + env.value("PYTHONPATH", ""))
         p.setProcessEnvironment(env)
         p.readyReadStandardOutput.connect(lambda: self._read(0))
         p.readyReadStandardError.connect(lambda: self._read(1))

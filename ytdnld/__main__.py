@@ -37,7 +37,24 @@ def _report_missing_libs(error: Exception) -> None:
         subprocess.run(["notify-send", "-a", "yt-dnld", "yt-dnld cannot start", msg], check=False)
 
 
+def _restore_child_env() -> None:
+    """Packaged Linux app: the PyInstaller bootloader points LD_LIBRARY_PATH at its own bundled libraries
+    (an older libcrypto, libssl, ...). Every program we start would inherit it, and the system yt-dlp, ffmpeg
+    or video player would then load those instead of the system's own and fail, e.g.
+    "libcrypto.so.3: version `OPENSSL_3.3.0' not found". Put back the value from before the bootloader.
+    Our own process is unaffected: the dynamic loader reads LD_LIBRARY_PATH only at startup."""
+    if not getattr(sys, "frozen", False) or sys.platform in ("win32", "darwin"):
+        return
+    for var in ("LD_LIBRARY_PATH",):
+        orig = os.environ.pop(var + "_ORIG", None)
+        if orig:
+            os.environ[var] = orig
+        else:
+            os.environ.pop(var, None)
+
+
 def main() -> int:
+    _restore_child_env()
     if len(sys.argv) > 1 and sys.argv[1] == "--boosty":
         # Packaged app: `yt-dnld --boosty list URL` is the Boosty lister (python -m ytdnld.boosty in source form).
         _attach_std_streams()

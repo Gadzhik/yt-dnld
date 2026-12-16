@@ -21,3 +21,18 @@ def test_families():
 
 def test_pretty_name_quotes():
     assert parse_os_release('PRETTY_NAME="Ubuntu 24.04 LTS"\n')["PRETTY_NAME"] == "Ubuntu 24.04 LTS"
+
+
+def test_restore_child_env_drops_bundled_library_path(monkeypatch):
+    import ytdnld.__main__ as m
+    monkeypatch.setattr(m.sys, "platform", "linux")
+    monkeypatch.setattr(m.sys, "frozen", True, raising=False)
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/tmp/.mount_x/usr/lib/yt-dnld/_internal")
+    monkeypatch.setenv("LD_LIBRARY_PATH_ORIG", "/opt/lib")
+    m._restore_child_env()
+    assert m.os.environ["LD_LIBRARY_PATH"] == "/opt/lib"
+    assert "LD_LIBRARY_PATH_ORIG" not in m.os.environ
+
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/tmp/.mount_x/usr/lib/yt-dnld/_internal")
+    m._restore_child_env()  # no _ORIG: the variable was not set before the bootloader
+    assert "LD_LIBRARY_PATH" not in m.os.environ
