@@ -9,7 +9,7 @@ license=('MIT')
 depends=('python' 'pyside6' 'yt-dlp' 'ffmpeg')
 optdepends=('libnotify: desktop notifications without a system tray')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('373de78edfcb28c81ae489403a8ac158ae96a5f0f1818448037d810d637a98a1')
+sha256sums=('3c8f23922b03cd382cb4a928c3d90bf827c716e09c01d37a83e86e92d0147808')
 
 package() {
   cd "$pkgname-$pkgver"
