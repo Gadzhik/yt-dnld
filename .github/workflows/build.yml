@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: tools/build_appimage.sh
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: yt-dnld-linux-appimage
           path: dist/*.AppImage
@@ -37,7 +37,7 @@ jobs:
       - run: powershell -ExecutionPolicy Bypass -File tools\build_windows.ps1
         env:
           QT_QPA_PLATFORM: offscreen
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: yt-dnld-windows-x64
           path: dist/*.zip
