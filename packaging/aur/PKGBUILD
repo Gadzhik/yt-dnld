@@ -1,6 +1,6 @@
 # Maintainer: Gadzhik <28716956+Gadzhik@users.noreply.github.com>
 pkgname=yt-dnld
-pkgver=0.2.0
+pkgver=0.2.1
 pkgrel=1
 pkgdesc="Download whole YouTube/Boosty channels and playlists and keep them up to date (Qt GUI for yt-dlp)"
 arch=('any')
