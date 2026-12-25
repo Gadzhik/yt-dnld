@@ -54,6 +54,7 @@ version and whether ffmpeg was found.
 | Field | Description |
 |---|---|
 | URLs | One URL per line: channel, playlist, single video or Boosty blog. The host is detected automatically. Lines starting with `#` are ignored |
+| Download | *Video*, *Audio only* or *Video + audio file*, and the audio format. See [Audio](#audio) |
 | Name | Shown in the projects list. Default: the folder name |
 | Project folder | Where the project lives |
 | A separate project for each URL | Creates one project per URL in sub-folders of the chosen folder (named after the channel/playlist) |
@@ -70,7 +71,6 @@ version and whether ffmpeg was found.
 | Container | `mp4` or `mkv` |
 | Subtitles | Comma-separated language codes (`en,ru`); empty for none |
 | Embed subtitles / Embed thumbnail | Put subtitles and the thumbnail inside the video file |
-| Download | *Video*, or *Audio only (m4a / mp3)* for podcasts, lectures and music (quality and subtitles are then ignored) |
 | SponsorBlock | YouTube only. *Mark as chapters* adds chapters for sponsor segments; *Cut out* removes paid promotion, self-promotion and “like and subscribe” reminders (needs ffmpeg). Segments come from the [SponsorBlock](https://sponsor.ajay.app) community |
 | YouTube channels also: Shorts / Past live streams | Besides the channel's *Videos* tab, also check and download its *Shorts* and/or *Live* tab. They use the channel's archive and folder |
 | Cookies | *Auto* (no cookies, browsers on error), *Never*, or *Always from browser X* |
@@ -81,6 +81,7 @@ version and whether ffmpeg was found.
 |---|---|
 | Archive file | yt-dlp `--download-archive` file with the IDs of downloaded videos. Default `archive.txt` |
 | Video folder | Base folder for videos inside the project. Leave empty for new projects — yt-dlp already puts videos into a sub-folder named after the channel or playlist. Imported projects keep their folder (e.g. `videos`) |
+| Audio folder | Folder for audio files inside the project. Default `Audio`; empty = the project folder itself |
 | File name template | yt-dlp output template. Empty = automatic (see [Configuration](CONFIGURATION.md#file-name-templates)) |
 | Extra arguments | Any additional yt-dlp arguments |
 | Note | Free text |
@@ -133,6 +134,8 @@ When all checks finish, the results dialog opens:
 - tick or untick videos (ticking a project ticks all its videos);
 - **Download checked** — download the ticked videos;
 - **Download all new** — download everything new in every listed project;
+- **Download checked as audio** — only the sound of the ticked videos, in the project's audio format, whatever
+  the project downloads otherwise (projects in *script* mode are left out);
 - **Skip checked videos** — mark them as *skipped*: they will not be reported as new again
   (undo in the video log);
 - projects in *script* mode download through their script; their videos are shown for information;
@@ -152,13 +155,43 @@ Projects in *script* mode run their script (`powershell -ExecutionPolicy Bypass 
 `bash …` on Linux) with the project folder as working directory. After the script, yt-dnld re-reads the
 archives and updates the video log.
 
+## Audio
+
+Choose what a project downloads at the top of the project dialog:
+
+- **Audio only** — for podcasts, lectures and music; quality and subtitles are ignored;
+- **Video + audio file** — the video as usual, then an audio file made from it. Nothing is downloaded twice.
+
+| Format | When to use it |
+|---|---|
+| m4a (AAC) | Default. YouTube has this sound ready-made, so it is saved without re-encoding |
+| opus | Also saved without re-encoding; smaller files, but old players may not open it. Files converted from videos on disk have no cover |
+| mp3 | Plays everywhere; always re-encoded |
+
+Audio files go to the `Audio` folder of the project with the same sub-folders and names as the videos. They get
+player tags: title, channel (artist), playlist (album) and the position in the playlist (track number).
+
+**Videos you already have** are converted with ffmpeg, without downloading: right-click a project, or selected
+videos in the video log, and choose **Convert to audio…**. Files that already exist are skipped and the videos are
+never changed. When you switch an existing project to audio, yt-dnld offers to do this: videos in the archive are
+not downloaded again.
+
+Good to know:
+
+- A video downloaded as audio counts as downloaded, so it is not reported as new later.
+- Projects in *script* mode cannot download audio, but their downloaded videos can be converted.
+- If you stop a *Video + audio file* download, audio is not made for the videos that had already finished. Use
+  **Convert to audio…** for them.
+- Conversion needs ffmpeg and runs one file at a time next to the downloads.
+
 ## Video log
 
 Double-click a project (or **Video log**) to see every known video:
 
 - search by title or ID, filter by status (*new*, *downloaded*, *skipped*, *error*);
 - double-click: show the file if downloaded, otherwise open the video page;
-- right-click: open the video page, show the file, **Skip**, **Report as new again**.
+- right-click: open the video page, show the video or audio file, **Convert to audio…** (selected videos), **Skip**,
+  **Report as new again**.
 
 The log is stored in `<project>/.yt-dnld/videos.csv` and survives deletion of videos from the site.
 
@@ -172,6 +205,7 @@ Right-click a project:
 | Download new | Download without the check dialog |
 | Run the project script | Shown for built-in projects that also have a script |
 | Video log… | Open the video log |
+| Convert to audio… | Make audio files from the downloaded videos |
 | Open folder | Open the folder in the file manager |
 | Edit… | Change URLs and options |
 | Rescan folder… | Detect URLs, archives and scripts again and review the result |

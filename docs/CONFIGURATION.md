@@ -51,7 +51,9 @@ computer and imported there.
 | `output_template` | yt-dlp output template; empty = automatic |
 | `quality`, `min_quality` | Max and min video height |
 | `container` | `mp4` or `mkv` |
-| `audio_only` | `""` (video), `"m4a"` or `"mp3"` |
+| `media` | `video`, `audio` (sound only) or `both` (video plus an audio file made from it) |
+| `audio_format` | `m4a`, `mp3` or `opus` |
+| `audio_dir` | Folder for audio inside the project (`Audio`); empty = the project folder. Projects saved by 0.2.x with `audio_only` keep saving audio next to videos |
 | `sponsorblock` | `""`, `"mark"` (chapters) or `"remove"` (cut sponsor, selfpromo, interaction) |
 | `include_shorts`, `include_streams` | Also the Shorts / Live tabs of YouTube channel sources |
 | `subs_langs`, `embed_subs`, `embed_thumbnail` | Subtitles and embedding |
@@ -72,6 +74,7 @@ UTF-8 CSV, one row per video:
 | `playlist` | Playlist or channel title |
 | `status` | `new`, `downloaded`, `skipped`, `failed` |
 | `file` | Path of the downloaded file |
+| `audio` | Path of the audio file, if there is one |
 | `found_at` | When yt-dnld first saw the video |
 | `source` | Source URL the video came from |
 | `index` | Position in the playlist |

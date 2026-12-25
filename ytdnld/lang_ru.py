@@ -309,10 +309,6 @@ STRINGS = {
     # ---- project options ----
     "Download:": "Скачивать:",
     "Video": "Видео",
-    "Audio only (m4a)": "Только аудио (m4a)",
-    "Audio only (mp3)": "Только аудио (mp3)",
-    "Audio only — for podcasts, lectures and music. Quality and subtitles are ignored.":
-        "Только аудио — для подкастов, лекций и музыки. Качество и субтитры не учитываются.",
     "SponsorBlock:": "SponsorBlock:",
     "Off": "Выключено",
     "Mark as chapters": "Отмечать главами",
@@ -366,4 +362,57 @@ STRINGS = {
     "No notification service is set.": "Не настроен ни один способ уведомлений.",
     "Could not send:": "Не удалось отправить:",
     "Sent. Check your phone.": "Отправлено. Проверьте телефон.",
+    # audio
+    "Convert to {f}":
+        "Конвертация в {f}",
+    "audio files made: {n}":
+        "создано аудиофайлов: {n}",
+    "Download audio ({n})":
+        "Скачивание аудио ({n})",
+    "Download audio":
+        "Скачивание аудио",
+    "⚠ ffmpeg not found — it is needed to make audio files.":
+        "⚠ ffmpeg не найден — он нужен для создания аудиофайлов.",
+    "Already have this audio: {n}":
+        "Такое аудио уже есть: {n}",
+    "⚠ Video files not found on disk: {n}":
+        "⚠ Видеофайлы не найдены на диске: {n}",
+    "Selected videos: {n}":
+        "Выбрано видео: {n}",
+    "Audio":
+        "Аудио",
+    "Show audio file":
+        "Показать аудиофайл",
+    "Convert to audio…":
+        "Конвертировать в аудио…",
+    "Download checked as audio":
+        "Скачать отмеченные как аудио",
+    "Only the sound of the checked videos, whatever the project setting is. Projects with their own script are left out.":
+        "Только звук отмеченных видео, независимо от настройки проекта. Проекты со своим скриптом пропускаются.",
+    "Check at least one video (projects with their own script cannot be downloaded as audio).":
+        "Отметьте хотя бы одно видео (проекты со своим скриптом нельзя скачать как аудио).",
+    "Convert to audio":
+        "Конвертация в аудио",
+    "Audio format:":
+        "Формат аудио:",
+    "Audio files are saved to {dir}. The videos stay as they are.":
+        "Аудиофайлы сохраняются в {dir}. Видео остаются на месте.",
+    "Downloaded videos: {n}. Those that already have this audio are skipped.":
+        "Скачано видео: {n}. Те, для которых такое аудио уже есть, пропускаются.",
+    "This project has no downloaded videos yet.":
+        "В этом проекте пока нет скачанных видео.",
+    "{n} videos of this project are already downloaded and will not be downloaded again.\nMake {f} files from them? The videos stay as they are.":
+        "Уже скачано видео: {n}. Повторно они скачиваться не будут.\nСделать из них файлы {f}? Видео останутся на месте.",
+    "Audio only — for podcasts, lectures and music. Quality and subtitles are ignored.\nVideo + audio file — the audio is made from the downloaded video, nothing is downloaded twice.":
+        "Только аудио — для подкастов, лекций и музыки. Качество видео и субтитры не учитываются.\nВидео + аудиофайл — аудио делается из скачанного видео, второй раз ничего не качается.",
+    "m4a and opus keep the original YouTube sound without re-encoding; mp3 plays on any device.":
+        "m4a и opus сохраняют исходный звук YouTube без перекодирования; mp3 играет на любом устройстве.",
+    "Folder for audio files inside the project, with the same sub-folders as for videos.":
+        "Папка для аудиофайлов внутри проекта, с такими же подпапками, как у видео.",
+    "Audio folder:":
+        "Папка для аудио:",
+    "Audio only":
+        "Только аудио",
+    "Video + audio file":
+        "Видео + аудиофайл",
 }

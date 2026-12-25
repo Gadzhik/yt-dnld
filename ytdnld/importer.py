@@ -156,7 +156,7 @@ def _rel(p: Path, folder: Path) -> str:
 
 def scan(folder: str | Path, use_saved: bool = True) -> ImportResult:
     """use_saved=False: rescan even if the folder already has .yt-dnld.json
-    (name, cookies and last check date are kept from the saved project)."""
+    (name, cookies, audio options and last check date are kept from the saved project)."""
     folder = Path(folder).resolve()
     saved = None
     if Project.exists_in(folder):
@@ -170,6 +170,8 @@ def scan(folder: str | Path, use_saved: bool = True) -> ImportResult:
     if saved:
         r.project.name = saved.name or r.project.name
         r.project.last_check = saved.last_check
+        r.project.media, r.project.audio_format = saved.media, saved.audio_format
+        r.project.audio_dir = saved.audio_dir
         if saved.cookies_browser and not r.project.cookies_browser:
             r.project.cookies_browser = saved.cookies_browser
         r.notes.insert(0, tr("Folder rescanned (old project settings replaced with what was found)."))

@@ -80,7 +80,7 @@ def test_catalog_keeps_titles(tmp_path):
     assert cat2.entries["b" * 11].status == NEW
     done = tmp_path / "done.tsv"
     done.write_text("b" * 11 + "\tНовое видео\t20260101\tC:/v/x.mp4\n", encoding="utf-8")
-    assert cat2.import_done_file(done) == 1
+    assert cat2.import_done_file(done) == ["b" * 11]
     e = cat2.entries["b" * 11]
     assert e.status == DOWNLOADED and e.upload_date == "20260101" and e.file == "C:/v/x.mp4"
     # a later check with an empty title keeps the known one

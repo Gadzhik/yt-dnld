@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
 from ..config import DEFAULT_BROWSERS, Settings
 from ..i18n import tr
 from ..project import Project, Source, normalize_url, suggest_folder_name
-from .common import min_qualities, qualities
+from .common import audio_formats, min_qualities, qualities
 
 
 def kind_label(kind: str) -> str:
@@ -79,6 +79,24 @@ class ProjectDialog(QDialog):
         form.addRow("", self.kinds)
         self.urls.textChanged.connect(self._update_kinds)
 
+        self.media = _combo([("video", tr("Video")), ("audio", tr("Audio only")),
+                             ("both", tr("Video + audio file"))], p.media)
+        self.media.setToolTip(tr("Audio only — for podcasts, lectures and music. Quality and subtitles are ignored.\n"
+                                 "Video + audio file — the audio is made from the downloaded video, nothing is "
+                                 "downloaded twice."))
+        self.audio_format = _combo(audio_formats(), p.audio_format)
+        self.audio_format.setToolTip(tr("m4a and opus keep the original YouTube sound without re-encoding; "
+                                        "mp3 plays on any device."))
+        self.audio_label = QLabel(tr("Audio format:"))
+        r0 = QHBoxLayout()
+        r0.addWidget(self.media)
+        r0.addSpacing(12)
+        r0.addWidget(self.audio_label)
+        r0.addWidget(self.audio_format)
+        r0.addStretch()
+        form.addRow(tr("Download:"), r0)
+        self.media.currentIndexChanged.connect(self._media_changed)
+
         self.name = QLineEdit(p.name)
         self.name.setPlaceholderText(tr("default: folder name"))
         form.addRow(tr("Name:"), self.name)
@@ -126,10 +144,6 @@ class ProjectDialog(QDialog):
         self.container.addItems(["mp4", "mkv"])
         self.container.setCurrentText(p.container or "mp4")
         f2.addRow(tr("Container:"), self.container)
-        self.audio = _combo([("", tr("Video")), ("m4a", tr("Audio only (m4a)")), ("mp3", tr("Audio only (mp3)"))],
-                            p.audio_only)
-        self.audio.setToolTip(tr("Audio only — for podcasts, lectures and music. Quality and subtitles are ignored."))
-        f2.addRow(tr("Download:"), self.audio)
         self.sponsor = _combo([("", tr("Off")), ("mark", tr("Mark as chapters")),
                                ("remove", tr("Cut out sponsors, self-promotion and “subscribe” reminders"))],
                               p.sponsorblock)
@@ -145,7 +159,6 @@ class ProjectDialog(QDialog):
         r3.addStretch()
         tabs_lbl = tr("YouTube channels also:")
         f2.addRow(tabs_lbl, r3)
-        self.audio.currentIndexChanged.connect(self._audio_changed)
         self.subs = QLineEdit(p.subs_langs)
         self.subs.setPlaceholderText(tr("en,ru — empty for no subtitles"))
         f2.addRow(tr("Subtitles:"), self.subs)
@@ -186,6 +199,10 @@ class ProjectDialog(QDialog):
                                      "go into a sub-folder named after the channel or playlist. Imported projects "
                                      "keep their existing folder (e.g. “videos”)."))
         f3.addRow(tr("Video folder:"), self.video_dir)
+        self.audio_dir = QLineEdit(p.audio_dir)
+        self.audio_dir.setPlaceholderText(tr("empty — the project folder itself"))
+        self.audio_dir.setToolTip(tr("Folder for audio files inside the project, with the same sub-folders as for videos."))
+        f3.addRow(tr("Audio folder:"), self.audio_dir)
         self.template = QLineEdit(p.output_template)
         self.template.setPlaceholderText(tr("auto: channel/date - title [id]; playlist/number - title [id]"))
         f3.addRow(tr("File name template:"), self.template)
@@ -210,21 +227,25 @@ class ProjectDialog(QDialog):
         lay.addWidget(bb)
         self._update_kinds()
         self._mode_changed()
-        self._audio_changed()
+        self._media_changed()
 
     def _toggle_adv(self, on: bool) -> None:
         self.adv.setVisible(on)
         self.adv_btn.setText(("▾ " if on else "▸ ") + tr("Advanced"))
         self.adjustSize()
 
-    def _audio_changed(self) -> None:
-        video = not self.audio.currentData()
+    def _media_changed(self) -> None:
+        video = self.media.currentData() != "audio"
+        self.audio_format.setEnabled(self.media.isEnabled() and self.media.currentData() != "video")
+        self.audio_label.setEnabled(self.audio_format.isEnabled())
         for w in (self.quality, self.min_quality, self.container, self.subs, self.embed_subs):
             w.setEnabled(video)
 
     def _mode_changed(self) -> None:
         script = self.mode.currentData() == "script"
         self.box.setEnabled(not script)
+        self.media.setEnabled(not script)  # the script decides what it downloads
+        self._media_changed()
         self.box.setTitle(tr("Download options") + ("" if not script else " " + tr("(used only by yt-dnld)")))
 
     def _browse(self) -> None:
@@ -246,7 +267,9 @@ class ProjectDialog(QDialog):
         p.subs_langs = self.subs.text().strip()
         p.embed_subs = self.embed_subs.isChecked()
         p.embed_thumbnail = self.embed_thumb.isChecked()
-        p.audio_only = self.audio.currentData()
+        p.media = self.media.currentData()
+        p.audio_format = self.audio_format.currentData()
+        p.audio_dir = self.audio_dir.text().strip()
         p.sponsorblock = self.sponsor.currentData()
         p.include_shorts = self.shorts.isChecked()
         p.include_streams = self.streams.isChecked()

@@ -13,6 +13,7 @@ from typing import Callable
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, Signal
 
 from . import archive as arch
+from . import audio as au
 from . import ytdlp
 from .catalog import Catalog, now
 from .config import IS_WINDOWS, Settings
@@ -355,8 +356,15 @@ class CheckJob(Job):
 
 # ---------------------------------------------------------------- download
 class DownloadJob(Job):
-    def __init__(self, settings: Settings, project: Project, src: Source, only: list[dict] | None = None):
-        label = tr("Download ({n})", n=len(only)) if only else tr("Download")
+    def __init__(self, settings: Settings, project: Project, src: Source, only: list[dict] | None = None,
+                 audio: str = ""):
+        """audio = download as audio in this format, whatever the project setting is."""
+        self.audio = audio or (project.audio_format if project.media == "audio" else "")
+        self.done_ids: list[str] = []
+        if self.audio:
+            label = tr("Download audio ({n})", n=len(only)) if only else tr("Download audio")
+        else:
+            label = tr("Download ({n})", n=len(only)) if only else tr("Download")
         super().__init__(settings, project, label + ": " + _short(src.url))
         self.src = src
         self.only = only
@@ -367,7 +375,7 @@ class DownloadJob(Job):
     def prepare(self) -> None:
         exe = ytdlp.ytdlp_exe(self.settings.ytdlp_path)
         p, src = self.project, self.src
-        p.video_dir_for(src).mkdir(parents=True, exist_ok=True)
+        (p.audio_dir_for(src) if self.audio else p.video_dir_for(src)).mkdir(parents=True, exist_ok=True)
         self.skipped = {e.id for e in Catalog.for_project(p).entries.values() if e.status == "skipped"}
         self._exe = exe
         if not ytdlp.ffmpeg_available():
@@ -396,7 +404,8 @@ class DownloadJob(Job):
         skipped = sorted(self.skipped)
 
         def build(browser):
-            return exe, ytdlp.download_args(p, src, self.done_file, browser, self.only, batch, skipped)
+            return exe, ytdlp.download_args(p, src, self.done_file, browser, self.only, batch, skipped,
+                                            self.audio)
         self.steps.append(Step(build, label=src.url, cwd=str(p.path)))
 
     def step_done(self, step: Step, code: int, out: str) -> None:
@@ -417,13 +426,105 @@ class DownloadJob(Job):
     def on_finish(self) -> None:
         p = self.project
         cat = Catalog.for_project(p)
-        n = cat.import_done_file(self.done_file)
-        self.downloaded = n
+        self.done_ids = cat.import_done_file(self.done_file, bool(self.audio))
+        n = self.downloaded = len(self.done_ids)
         cat.sync_with_archive(arch.read_all(p.all_archives()))
         cat.save()
         for f in (self.done_file, self.batch_file):
             f.unlink(missing_ok=True)
         self.detail = tr("downloaded: {n}", n=n) + (tr(" (with errors, see log)") if self.failed_steps else "")
+
+    def _finish(self) -> None:
+        if self.state == CANCELLED and self.done_file.exists():
+            self.on_finish()  # videos finished before "Stop" keep their titles and file paths in the log
+        super()._finish()
+
+
+# ---------------------------------------------------------------- audio from files on disk
+class ConvertJob(Job):
+    """Make audio files from downloaded videos with ffmpeg. ids = only these videos; None = the whole project."""
+    lane = "convert"
+
+    def __init__(self, settings: Settings, project: Project, fmt: str, ids: list[str] | None = None):
+        super().__init__(settings, project, tr("Convert to {f}", f=fmt))
+        self.fmt, self.ids = fmt, ids
+        self.cookies_allowed = False
+        self.converted: dict[str, Path] = {}
+        self.items: list[au.Item] = []
+        self._tmp: Path | None = None
+        self._duration = 0.0
+
+    @property
+    def key(self) -> str:
+        return super().key + ":" + ",".join(self.ids or [])
+
+    def prepare(self) -> None:
+        if not au.tools_available():
+            self.emit_log(tr("⚠ ffmpeg not found — it is needed to make audio files."))
+            self.failed_steps += 1
+            return
+        self.items, have, missing = au.plan(self.project, Catalog.for_project(self.project), self.fmt, self.ids)
+        if have:
+            self.emit_log(tr("Already have this audio: {n}", n=have))
+        if missing:
+            self.emit_log(tr("⚠ Video files not found on disk: {n}", n=missing))
+        for item in self.items:
+            self.steps.append(Step(lambda _b, item=item: self._command(item), label=item.src.name,
+                                   cookie_capable=False, on_line=self._progress))
+
+    def _command(self, item: au.Item) -> tuple[str, list[str]]:
+        info = au.probe(item.src)
+        self._duration = info.duration
+        self.percent = 100.0 * self.step_idx / len(self.items)
+        item.dst.parent.mkdir(parents=True, exist_ok=True)
+        # Written under a temporary name: an interrupted conversion never looks like a finished file.
+        self._tmp = item.dst.with_name(f"{self.id}.part.{self.fmt}")
+        tags = au.tags_for(item.entry, info, item.src, self.project)
+        return shutil.which("ffmpeg") or "ffmpeg", au.convert_args(item.src, self._tmp, self.fmt, info, tags)
+
+    def _progress(self, text: str) -> bool:
+        key, _, val = text.partition("=")
+        if key == "out_time_us" and val.isdigit() and self._duration:
+            part = min(1.0, int(val) / 1e6 / self._duration)
+            self.percent = 100.0 * (self.step_idx + part) / len(self.items)
+            self.changed.emit(self)
+        return True
+
+    def step_done(self, step: Step, code: int, out: str) -> None:
+        item, tmp = self.items[self.step_idx], self._tmp
+        if code == 0 and tmp and tmp.is_file() and tmp.stat().st_size:
+            try:
+                os.replace(tmp, item.dst)
+                self.converted[item.entry.id] = item.dst
+                return
+            except OSError as e:
+                self.emit_log(str(e))
+                self.failed_steps += 1
+        elif code == 0:
+            self.failed_steps += 1
+        self._drop_tmp()
+
+    def _drop_tmp(self) -> None:
+        if self._tmp:
+            try:
+                self._tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+    def _finish(self) -> None:
+        self._drop_tmp()  # after "Stop"; a finished file has been renamed already
+        if self.converted:
+            cat = Catalog.for_project(self.project)
+            for vid, f in self.converted.items():
+                if vid in cat.entries:
+                    cat.entries[vid].audio = str(f)
+            try:
+                cat.save()
+            except OSError as e:
+                self.emit_log(tr("Error while processing the result: {e}", e=e))
+        self.detail = tr("audio files made: {n}", n=len(self.converted)) + \
+            (tr(" (with errors, see log)") if self.failed_steps else "")
+        super()._finish()
 
 
 # ---------------------------------------------------------------- project script
@@ -510,7 +611,7 @@ class JobQueue(QObject):
     changed = Signal(object)
     job_finished = Signal(object)
 
-    LANE_LIMITS = {"check": 3}
+    LANE_LIMITS = {"check": 3, "convert": 1}  # one conversion at a time: it is heavy on the CPU
 
     def __init__(self, settings: Settings):
         super().__init__()
@@ -535,7 +636,7 @@ class JobQueue(QObject):
         return self.LANE_LIMITS.get(lane, max(1, int(self.settings.max_parallel)))
 
     def pump(self) -> None:
-        for lane in ("check", "download"):
+        for lane in ("check", "download", "convert"):
             running = sum(1 for j in self.jobs if j.state == RUNNING and j.lane == lane)
             for j in self.jobs:
                 if running >= self.limit(lane):

@@ -1,19 +1,27 @@
 """Project video log: titles, dates, statuses, files."""
 from __future__ import annotations
 
+from pathlib import Path
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QComboBox, QDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu,
                                QTableWidget, QTableWidgetItem, QVBoxLayout)
 
 from ..catalog import DOWNLOADED, FAILED, NEW, SKIPPED, Catalog, status_label
 from ..i18n import tr
+from ..jobs import ConvertJob
 from ..project import Project
-from .common import open_video_page, reveal_file
+from .common import ask_audio_format, open_video_page, reveal_file
 
 
 class CatalogDialog(QDialog):
-    def __init__(self, project: Project, parent=None):
+    def __init__(self, project: Project, parent=None, queue=None):
+        """queue = job queue for "Convert to audio" (without it the menu item is hidden)."""
         super().__init__(parent)
+        self.queue = queue
+        if queue:
+            queue.job_finished.connect(self._job_finished)
+            self.finished.connect(lambda _r: queue.job_finished.disconnect(self._job_finished))
         self.project = project
         self.cat = Catalog.for_project(project)
         self.setWindowTitle(tr("Video log — {name}", name=project.name))
@@ -34,8 +42,9 @@ class CatalogDialog(QDialog):
         row.addWidget(self.summary)
         lay.addLayout(row)
 
-        self.table = QTableWidget(0, 6)
-        self.table.setHorizontalHeaderLabels([tr("Title"), tr("Date"), tr("Status"), "ID", tr("Found"), tr("File")])
+        self.table = QTableWidget(0, 7)
+        self.table.setHorizontalHeaderLabels([tr("Title"), tr("Date"), tr("Status"), "ID", tr("Found"),
+                                              tr("Audio"), tr("File")])
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
@@ -59,7 +68,8 @@ class CatalogDialog(QDialog):
             if len(date) == 8 and date.isdigit():
                 date = f"{date[:4]}-{date[4:6]}-{date[6:]}"
             vals = [e.title or tr("(title not known yet — it appears after a check)"), date,
-                    status_label(e.status), e.id, e.found_at, e.file]
+                    status_label(e.status), e.id, e.found_at,
+                    Path(e.audio).suffix.lstrip(".") if e.audio else "", e.file]
             for c, v in enumerate(vals):
                 it = QTableWidgetItem(v)
                 it.setData(Qt.ItemDataRole.UserRole, e.id)
@@ -80,12 +90,24 @@ class CatalogDialog(QDialog):
             open_video_page(e.id, e.url)
 
     def _set_status(self, status: str) -> None:
-        for vid in self._ids():
+        ids = self._ids()
+        self.cat.load()  # jobs may have updated the log while this window is open
+        for vid in ids:
             e = self.cat.entries[vid]
             if e.status != DOWNLOADED:
                 e.status = status
         self.cat.save()
         self._fill()
+
+    def _job_finished(self, job) -> None:
+        if job.project and job.project.folder == self.project.folder:
+            self.cat.load()
+            self._fill()
+
+    def _convert(self, ids: list[str]) -> None:
+        fmt = ask_audio_format(self, self.project, tr("Selected videos: {n}", n=len(ids)))
+        if fmt:
+            self.queue.submit(ConvertJob(self.queue.settings, self.project, fmt, ids))
 
     def _menu(self, pos) -> None:
         ids = self._ids()
@@ -96,6 +118,11 @@ class CatalogDialog(QDialog):
         e = self.cat.entries[ids[0]]
         if e.file:
             m.addAction(tr("Show file"), lambda: reveal_file(e.file))
+        if e.audio and e.audio != e.file:
+            m.addAction(tr("Show audio file"), lambda: reveal_file(e.audio))
+        done = [i for i in ids if self.cat.entries[i].status == DOWNLOADED]
+        if self.queue and done:
+            m.addAction(tr("Convert to audio…"), lambda: self._convert(done))
         m.addSeparator()
         m.addAction(tr("Skip (don't report as new)"), lambda: self._set_status(SKIPPED))
         m.addAction(tr("Report as new again"), lambda: self._set_status(NEW))

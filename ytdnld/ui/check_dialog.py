@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QHeaderView, QLabel, QTreeWidget, QTreeWidgetItem,
+from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QHeaderView, QLabel, QMessageBox, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout)
 
 from ..catalog import SKIPPED, Catalog
@@ -25,6 +25,7 @@ class CheckDialog(QDialog):
         self.setWindowTitle(tr("Check for new videos"))
         self.resize(950, 620)
         self.plan: list[tuple[Project, dict | None]] = []
+        self.as_audio = False  # download the plan as audio, in each project's audio format
         lay = QVBoxLayout(self)
         total = sum(c.new_count for c in checks)
         with_new = sum(1 for c in checks if c.new_count)
@@ -84,6 +85,10 @@ class CheckDialog(QDialog):
         bb = QDialogButtonBox()
         b_sel = bb.addButton(tr("Download checked"), QDialogButtonBox.ButtonRole.AcceptRole)
         b_all = bb.addButton(tr("Download all new"), QDialogButtonBox.ButtonRole.AcceptRole)
+        b_audio = bb.addButton(tr("Download checked as audio"), QDialogButtonBox.ButtonRole.ActionRole)
+        b_audio.setToolTip(tr("Only the sound of the checked videos, whatever the project setting is. Projects with "
+                              "their own script are left out."))
+        b_audio.clicked.connect(self._download_audio)
         b_skip = bb.addButton(tr("Skip checked videos"), QDialogButtonBox.ButtonRole.ActionRole)
         bb.addButton(tr("Close"), QDialogButtonBox.ButtonRole.RejectRole)
         b_sel.clicked.connect(lambda: self._make_plan(all_new=False))
@@ -113,20 +118,24 @@ class CheckDialog(QDialog):
                 yield ch, d
             stack += [ch.child(i) for i in range(ch.childCount())]
 
+    def _download_audio(self) -> None:
+        self.as_audio = True
+        self._make_plan(all_new=False)
+
     def _make_plan(self, all_new: bool) -> None:
         self.plan = []
         for i in range(self.tree.topLevelItemCount()):
             top = self.tree.topLevelItem(i)
             kind, obj = top.data(0, ROLE)
             if kind == "script_only":
-                if top.checkState(0) == Qt.CheckState.Checked:
+                if top.checkState(0) == Qt.CheckState.Checked and not self.as_audio:
                     self.plan.append((obj, None))
                 continue
             c: CheckJob = obj
             if not c.new_count:
                 continue
             if c.project.mode == "script":
-                if all_new or top.checkState(0) != Qt.CheckState.Unchecked:
+                if not self.as_audio and (all_new or top.checkState(0) != Qt.CheckState.Unchecked):
                     self.plan.append((c.project, None))
                 continue
             if all_new:
@@ -140,6 +149,12 @@ class CheckDialog(QDialog):
             if chosen:
                 # All new videos of a source selected — download by archive (more robust than by position).
                 self.plan.append((c.project, {u: ([] if len(v) == total_by_url[u] else v) for u, v in chosen.items()}))
+        if self.as_audio and not self.plan:
+            self.as_audio = False
+            QMessageBox.information(self, tr("Check for new videos"),
+                                    tr("Check at least one video (projects with their own script cannot be "
+                                       "downloaded as audio)."))
+            return
         self.accept()
 
     def _skip(self) -> None:

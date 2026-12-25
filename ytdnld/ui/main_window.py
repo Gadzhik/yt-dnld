@@ -13,19 +13,20 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QHBoxLayout, QHe
                                QTableWidget, QTableWidgetItem, QToolBar, QVBoxLayout, QWidget)
 
 from .. import __version__
+from .. import audio as au
 from .. import notify, ytdlp
 from ..catalog import DOWNLOADED, NEW, Catalog
 from ..config import IS_WINDOWS, Settings
 from ..i18n import tr
 from ..importer import fill_catalog, scan
-from ..jobs import (DONE, FAILED, PENDING, RUNNING, CheckJob, CommandJob, DownloadJob, Job, JobQueue, ScriptJob,
+from ..jobs import (DONE, FAILED, PENDING, RUNNING, CheckJob, CommandJob, ConvertJob, DownloadJob, Job, JobQueue, ScriptJob,
                     UpdateYtdlpJob, state_label)
 from ..platform_info import distro, install_command, system_update_command
 from ..project import Project
 from ..schedule import format_time, in_window, is_due, next_check
 from .catalog_dialog import CatalogDialog
 from .check_dialog import CheckDialog
-from .common import RESOURCES, app_icon, open_path
+from .common import RESOURCES, app_icon, ask_audio_format, open_path
 from .import_dialog import ImportDialog
 from .project_dialog import ProjectDialog
 from .settings_dialog import SettingsDialog
@@ -433,10 +434,35 @@ class MainWindow(QMainWindow):
         self.refresh_projects()
 
     def edit_project(self, p: Project) -> None:
+        before = (p.media, p.audio_format)
         dlg = ProjectDialog(self.settings, p, parent=self)
         if dlg.exec():
             p.save()
             self.refresh_projects()
+            if p.mode == "builtin" and p.media != "video" and (p.media, p.audio_format) != before:
+                self._offer_audio(p)
+
+    def _offer_audio(self, p: Project) -> None:
+        """The project was switched to audio: downloaded videos are not downloaded again, offer to convert them."""
+        if not au.tools_available():
+            return
+        todo, _have, _missing = au.plan(p, Catalog.for_project(p), p.audio_format)
+        if todo and QMessageBox.question(
+                self, tr("Convert to audio"),
+                tr("{n} videos of this project are already downloaded and will not be downloaded again.\n"
+                   "Make {f} files from them? The videos stay as they are.", n=len(todo), f=p.audio_format)
+                ) == QMessageBox.StandardButton.Yes:
+            self.queue.submit(ConvertJob(self.settings, p, p.audio_format))
+
+    def convert_project(self, p: Project) -> None:
+        n = Catalog.for_project(p).count(DOWNLOADED)
+        if not n:
+            QMessageBox.information(self, tr("Convert to audio"), tr("This project has no downloaded videos yet."))
+            return
+        fmt = ask_audio_format(self, p, tr("Downloaded videos: {n}. Those that already have this audio are skipped.",
+                                           n=n))
+        if fmt:
+            self.queue.submit(ConvertJob(self.settings, p, fmt))
 
     def rescan_project(self, p: Project) -> None:
         r = scan(p.folder, use_saved=False)
@@ -479,7 +505,7 @@ class MainWindow(QMainWindow):
                                             "and store their titles.", n=n), 20000)
 
     def show_catalog(self, p: Project) -> None:
-        CatalogDialog(p, self).exec()
+        CatalogDialog(p, self, self.queue).exec()
         self.refresh_projects()
 
     def _project_menu(self, pos) -> None:
@@ -495,6 +521,7 @@ class MainWindow(QMainWindow):
                         lambda: self.queue.submit(ScriptJob(self.settings, p)))
         m.addSeparator()
         m.addAction(tr("Video log…"), lambda: self.show_catalog(p))
+        m.addAction(tr("Convert to audio…"), lambda: self.convert_project(p))
         m.addAction(tr("Open folder"), lambda: open_path(p.folder))
         m.addAction(tr("Edit…"), lambda: self.edit_project(p))
         m.addAction(tr("Rescan folder…"), lambda: self.rescan_project(p))
@@ -503,8 +530,9 @@ class MainWindow(QMainWindow):
         m.exec(self.ptable.viewport().mapToGlobal(pos))
 
     # ================================================================ actions
-    def download_project(self, p: Project, plan: dict | None = None) -> list[Job]:
+    def download_project(self, p: Project, plan: dict | None = None, audio: str = "") -> list[Job]:
         """plan: {url: [videos] | []} — [] means "everything new per the archive"; None = all sources.
+        audio = download as audio in this format, whatever the project setting is.
         Returns the jobs that were queued."""
         jobs: list[Job] = []
         if p.mode == "script":
@@ -514,7 +542,7 @@ class MainWindow(QMainWindow):
             if src.kind == "other" or (plan is not None and src.url not in plan):
                 continue
             only = plan.get(src.url) if plan else None
-            job = DownloadJob(self.settings, p, src, only or None)
+            job = DownloadJob(self.settings, p, src, only or None, audio)
             if self.queue.submit(job):
                 jobs.append(job)
         return jobs
@@ -572,7 +600,7 @@ class MainWindow(QMainWindow):
                 if plan is None:
                     self.queue.submit(ScriptJob(self.settings, p))
                 else:
-                    self.download_project(p, plan)
+                    self.download_project(p, plan, p.audio_format if dlg.as_audio else "")
         self.refresh_projects()
 
     def open_settings(self, tab: int = 0) -> None:
@@ -667,6 +695,9 @@ class MainWindow(QMainWindow):
                     job.state, state_label(job.state))
                 if job.rate_limited:
                     self.status_text[folder] = tr("rate-limited (HTTP 429), try again later")
+        if (isinstance(job, DownloadJob) and job.project.media == "both" and not job.audio and job.done_ids
+                and job.state in (DONE, FAILED)):
+            self.queue.submit(ConvertJob(self.settings, job.project, job.project.audio_format, job.done_ids))
         if isinstance(job, (CommandJob, UpdateYtdlpJob)):
             self._show_tool_versions()
         self.refresh_projects()

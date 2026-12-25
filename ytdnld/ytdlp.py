@@ -71,14 +71,32 @@ def parse_list_line(line: str) -> dict | None:
 SPONSORBLOCK_REMOVE = "sponsor,selfpromo,interaction"
 
 
+# Audio: prefer a track that already has the wanted codec, so it is saved without re-encoding.
+AUDIO_FORMAT = {"m4a": "ba[acodec^=mp4a]/ba/b", "opus": "ba[acodec=opus]/ba/b", "mp3": "ba/b"}
+AUDIO_QUALITY = {"m4a": "160K", "opus": "128K", "mp3": "0"}  # used only when re-encoding is needed
+
+
+def audio_args(src, fmt: str) -> list[str]:
+    """Extract audio; player tags: channel = artist, playlist = album, position in the playlist = track."""
+    a = ["-f", AUDIO_FORMAT[fmt], "-x", "--audio-format", fmt, "--audio-quality", AUDIO_QUALITY[fmt],
+         "--parse-metadata", "%(artist,channel,uploader|)s:(?P<meta_artist>.+)"]
+    if src.kind == "playlist":
+        a += ["--parse-metadata", "%(playlist_title,playlist|)s:(?P<meta_album>.+)",
+              "--parse-metadata", r"%(playlist_index|)s:(?P<meta_track>\d+)"]
+    else:
+        a += ["--parse-metadata", "%(channel,uploader|)s:(?P<meta_album>.+)"]
+    return a
+
+
 def download_args(project, src, done_file: Path, browser: str | None = None,
                   only: list[dict] | None = None, batch_file: Path | None = None,
-                  exclude: list[str] | None = None) -> list[str]:
-    """Download command for one source. only = selected videos [{id, index, url}]."""
+                  exclude: list[str] | None = None, audio: str = "") -> list[str]:
+    """Download command for one source. only = selected videos [{id, index, url}].
+    audio = audio format for this download; empty = what the project says."""
     a = [*COMMON, *DOWNLOAD_COMMON]
-    audio = getattr(project, "audio_only", "")
+    audio = audio or (project.audio_format if project.media == "audio" else "")
     if audio:
-        a += ["-f", "ba/b", "-x", "--audio-format", audio, "--audio-quality", "0"]
+        a += audio_args(src, audio)
     else:
         a += ["-f", format_selector(project.quality, project.min_quality),
               "--merge-output-format", project.container or "mp4"]
@@ -103,7 +121,7 @@ def download_args(project, src, done_file: Path, browser: str | None = None,
     if project.embed_thumbnail:
         a.append("--embed-thumbnail")
     a += ["--download-archive", str(project.archive_for(src))]
-    a += ["-P", str(project.video_dir_for(src))]
+    a += ["-P", str(project.audio_dir_for(src) if audio else project.video_dir_for(src))]
     a += ["-o", project.template_for(src)]
     a += ["--progress-template", PROGRESS_TEMPLATE]
     a += ["--print-to-file", "after_move:" + DONE_TEMPLATE, str(done_file)]

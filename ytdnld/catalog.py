@@ -40,6 +40,7 @@ class Entry:
     source: str = ""
     index: str = ""  # position in the playlist/channel at the last check
     url: str = ""  # link to the video/post (for non-YouTube hosts)
+    audio: str = ""  # audio file made from the video, or downloaded instead of it
 
 
 class Catalog:
@@ -124,19 +125,22 @@ class Catalog:
                 changed += 1
         return changed
 
-    def import_done_file(self, path: Path) -> int:
-        """Lines written by --print-to-file after_move: id<TAB>title<TAB>upload_date<TAB>filepath."""
-        n = 0
+    def import_done_file(self, path: Path, audio: bool = False) -> list[str]:
+        """Lines written by --print-to-file after_move: id<TAB>title<TAB>upload_date<TAB>filepath.
+        Returns the IDs. audio = the files are audio."""
+        ids: list[str] = []
         try:
             with open(path, encoding="utf-8", errors="replace") as f:
                 for line in f:
                     parts = line.rstrip("\r\n").split("\t")
                     if len(parts) >= 4 and parts[0]:
                         self.mark_downloaded(parts[0], parts[1], parts[2], parts[3])
-                        n += 1
+                        if audio:
+                            self.entries[parts[0]].audio = parts[3].strip()
+                        ids.append(parts[0])
         except FileNotFoundError:
             pass
-        return n
+        return ids
 
     # ---------- queries ----------
     def new_entries(self) -> list[Entry]:

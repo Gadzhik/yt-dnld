@@ -41,11 +41,22 @@ so; using cookies of a signed-in browser also helps. Lower *Parallel downloads* 
 ## ffmpeg not found
 
 The status bar shows *ffmpeg: NOT FOUND*. Without ffmpeg yt-dlp cannot merge separate video and audio
-streams or embed subtitles/thumbnails.
+streams, embed subtitles/thumbnails or make audio files.
 
 - Windows: `winget install yt-dlp.FFmpeg`, then restart yt-dnld.
 - Linux: run `./install-linux.sh` again — it installs ffmpeg for your distribution
   (Arch: `ffmpeg`, Debian/Ubuntu: `ffmpeg`, Fedora: `ffmpeg-free` or RPM Fusion `ffmpeg`, openSUSE: `ffmpeg`).
+
+## Audio
+
+- *I switched a project to audio and nothing is downloaded* — its videos are already in the archive. Right-click the
+  project → **Convert to audio…** makes the audio from the files on disk.
+- *“Video files not found on disk”* in the job log — the videos were deleted, or renamed so that the name no longer
+  contains `[id]`. Only files on disk can be converted. To download the sound instead, create a separate project
+  with the same URL and *Audio only*.
+- *m4a files made by 0.2.x sound poor* — those versions re-encoded the sound at a low bitrate. Since 0.3.0 the original
+  AAC track is saved. To replace old files, download them again in a new project.
+- *A player does not open opus files* — choose mp3 or m4a.
 
 ## Updating yt-dlp fails
 

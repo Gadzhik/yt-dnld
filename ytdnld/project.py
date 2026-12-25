@@ -48,7 +48,9 @@ class Project:
     embed_subs: bool = True
     embed_thumbnail: bool = True
     container: str = "mp4"
-    audio_only: str = ""  # "" = video; "m4a" / "mp3" = audio only (podcasts, lectures)
+    media: str = "video"  # video | audio | both (the video plus an audio file made from it)
+    audio_format: str = "m4a"  # m4a | mp3 | opus
+    audio_dir: str = "Audio"  # folder for audio inside the project; empty = project folder itself
     sponsorblock: str = ""  # "" = off; "mark" = chapters for sponsor segments; "remove" = cut them out
     include_shorts: bool = False  # YouTube channels: also the Shorts tab
     include_streams: bool = False  # YouTube channels: also past live streams
@@ -96,6 +98,10 @@ class Project:
         d = (src.video_dir if src and src.video_dir else "") or self.video_dir
         return self.path / d if d else self.path
 
+    def audio_dir_for(self, src: Source | None) -> Path:
+        d = self.path / self.audio_dir if self.audio_dir else self.path
+        return d / src.video_dir if src and src.video_dir else d
+
     @property
     def active_sources(self) -> list[Source]:
         """Sources to check and download: the configured ones plus the Shorts / Live tabs of YouTube channels
@@ -131,6 +137,8 @@ class Project:
                            for s in data.get("sources", [])]
         if "video_dir" not in data:
             data["video_dir"] = "videos"  # files written before the default changed
+        if data.get("audio_only") and "media" not in data:  # 0.2.x: audio was saved next to videos
+            data.update(media="audio", audio_format=data["audio_only"], audio_dir="")
         known = {k: v for k, v in data.items() if k in cls.__dataclass_fields__ and k != "folder"}
         p = cls(folder=str(folder), **known)
         if not p.name:

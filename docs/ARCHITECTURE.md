@@ -19,9 +19,10 @@ ytdnld/
   ytdlp.py             yt-dlp command lines, format selector, progress/list parsing, error classes, browsers
   boosty.py            Boosty API lister (python -m ytdnld.boosty list URL)
   archive.py           reading yt-dlp download-archive files
+  audio.py             audio from files on disk: what to convert, tags, ffmpeg command
   catalog.py           video log (videos.csv) and statuses
   importer.py          detection of existing projects in folders
-  jobs.py              Job, CheckJob, DownloadJob, ScriptJob, UpdateYtdlpJob, JobQueue
+  jobs.py              Job, CheckJob, DownloadJob, ConvertJob, ScriptJob, UpdateYtdlpJob, JobQueue
   resources/           icon.svg (source), icon.png, icon.ico
   ui/
     main_window.py     projects, jobs and log
@@ -42,13 +43,14 @@ tools/
 packaging/
   yt-dnld.spec         PyInstaller spec shared by both builds; launcher.py is its entry point
   aur/PKGBUILD         Arch / AUR package (installs from the release tarball)
+.github/workflows/     tests.yml (every push), build.yml (both builds: manual run or v* tag)
 docs/                  this documentation
 ```
 
 ## Jobs
 
-A `Job` is a sequence of `Step`s (one process each). `JobQueue` runs jobs in two lanes: checks (up to 3 at
-once) and downloads/scripts (`max_parallel`). Each job streams its output line by line; `DownloadJob`
+A `Job` is a sequence of `Step`s (one process each). `JobQueue` runs jobs in three lanes: checks (up to 3 at
+once), downloads/scripts (`max_parallel`) and audio conversion (one at a time). Each job streams its output line by line; `DownloadJob`
 parses `--progress-template` lines for percentage, speed and ETA and `--print-to-file after_move` lines for
 finished files, which go straight into the video log.
 
@@ -63,6 +65,10 @@ all archives of the project.
 **Download.** `DownloadJob` downloads either the whole source with the archive, or selected videos (by
 playlist index with `-I` plus an ID filter, or by URL batch file when the template has no playlist fields).
 Boosty downloads list the blog first and then download the new posts.
+
+**Convert.** `ConvertJob` runs one ffmpeg step per file. It copies the audio track when the codec already fits, writes
+to a temporary name and renames it when finished. With `media = "both"` the main window queues it for the videos a
+`DownloadJob` has just downloaded.
 
 ## Translations
 

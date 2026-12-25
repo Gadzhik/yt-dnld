@@ -44,7 +44,9 @@ English (default) and Russian.
   already have.
 - **Two download modes:** yt-dnld runs yt-dlp itself, or it runs the project's own script (for projects with
   custom logic). New videos are detected by yt-dnld in both modes.
-- **Per-project options:** audio only (m4a/mp3) for podcasts and lectures, SponsorBlock (mark or cut out
+- **Audio:** download only the sound, or the video plus an audio file (m4a, mp3, opus), with player tags and a
+  separate `Audio` folder. Videos you already have can be converted without downloading them again.
+- **Per-project options:** SponsorBlock (mark or cut out
   sponsor segments), and the Shorts / past live streams tabs of YouTube channels.
 - **Quality rules:** preferred maximum (e.g. 1080p) and a minimum (default 720p). If 720p is missing the
   nearest higher quality is used; if a video has nothing at 720p or above, the best available (e.g. 480p).
@@ -68,7 +70,8 @@ Windows: `winget install yt-dlp.yt-dlp yt-dlp.FFmpeg`; Linux: `./install-linux.s
 source tree or your package manager (see below). If the AppImage does not start, run it with
 `--appimage-extract-and-run` (systems without FUSE).
 
-To build yourself: `tools\build_windows.ps1` (Windows) and `tools/build_appimage.sh` (Linux, needs Docker).
+To build yourself: `tools\build_windows.ps1` (Windows) and `tools/build_appimage.sh` (Linux, needs Docker), or run the
+*build* workflow on GitHub Actions.
 
 ## Quick start (from source)
 
@@ -133,6 +136,9 @@ Checked in Docker with `tools/test_linux_docker.sh` (install, GUI start on X11, 
 | [Configuration and files](docs/CONFIGURATION.md) | Settings, project file, video log, archive files, templates |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | Cookies, sign-in errors, HTTP 429, ffmpeg, updates |
 | [Architecture](docs/ARCHITECTURE.md) | Code layout, job queue, translations, tests |
+
+Want only the sound? Choose *Audio only* or *Video + audio file* in the project dialog — see
+[Audio](docs/USER_GUIDE.md#audio).
 
 **F1 / ❔ Help** in the app opens the user guide.
 

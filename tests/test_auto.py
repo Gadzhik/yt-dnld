@@ -54,12 +54,12 @@ def test_active_sources():
 
 def test_audio_and_sponsorblock_args(tmp_path):
     p = Project(folder=str(tmp_path), sources=[Source("https://www.youtube.com/@abc/videos")],
-                audio_only="mp3", sponsorblock="remove")
+                media="audio", audio_format="mp3", sponsorblock="remove")
     a = ytdlp.download_args(p, p.sources[0], tmp_path / "d.tsv")
     assert a[a.index("-f") + 1] == "ba/b" and a[a.index("--audio-format") + 1] == "mp3"
     assert "--merge-output-format" not in a and "--write-subs" not in a
     assert a[a.index("--sponsorblock-remove") + 1] == ytdlp.SPONSORBLOCK_REMOVE
-    p.audio_only, p.sponsorblock = "", "mark"
+    p.media, p.sponsorblock = "video", "mark"
     a = ytdlp.download_args(p, p.sources[0], tmp_path / "d.tsv")
     assert "--merge-output-format" in a and a[a.index("--sponsorblock-mark") + 1] == "all"
 
