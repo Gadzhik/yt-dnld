@@ -224,6 +224,33 @@ def classify_errors(text: str) -> str | None:
     return None
 
 
+# The video itself is gone or private: an error of the site, not of the download. Region locks and
+# "not available, try again later" are left out on purpose — those may pass.
+_PRIVATE_RE = re.compile(r"private video|video is private", re.IGNORECASE)
+_GONE_RE = re.compile(r"video has been removed|removed by the uploader|video is no longer available|"
+                      r"account .*has been terminated|account .*has been closed|"
+                      r"video unavailable\.?\s*(this video is unavailable\.?)?$", re.IGNORECASE)
+_VIDEO_ERROR_RE = re.compile(r"ERROR: \[(?!youtube:)[^\]]+\] ([^\s:]+): (.+)")
+
+
+def split_unavailable(text: str) -> tuple[dict[str, bool], str]:
+    """({id: private?} of videos that are private or removed, the other ERROR lines)."""
+    gone: dict[str, bool] = {}
+    rest = []
+    for line in text.splitlines():
+        if "ERROR" not in line:
+            continue
+        m = _VIDEO_ERROR_RE.search(line)
+        msg = m.group(2).strip() if m else ""
+        if m and _PRIVATE_RE.search(msg):
+            gone[m.group(1)] = True
+        elif m and _GONE_RE.search(msg):
+            gone[m.group(1)] = False
+        else:
+            rest.append(line)
+    return gone, "\n".join(rest)
+
+
 def is_rate_limited(text: str) -> bool:
     return bool(_RATE_RE.search(text))
 

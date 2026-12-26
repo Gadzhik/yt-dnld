@@ -260,6 +260,8 @@ class MainWindow(QMainWindow):
             state = tr("next check: {t}", t=nxt.strftime("%H:%M") if nxt else "—")
         if self.pending_auto_download:
             state += " · " + tr("downloads wait for {w}", w=s.download_window)
+        elif s.auto_check_hours and s.auto_download != "off":
+            state += " · " + tr("new videos download automatically")
         self.auto_label.setText(state)
         if self.tray:
             self.tray.setToolTip(f"yt-dnld — {state}")
@@ -268,7 +270,10 @@ class MainWindow(QMainWindow):
     def _tick(self) -> None:
         s = self.settings
         now = datetime.now()
-        if self.pending_auto_download and in_window(s.download_window, now):
+        if self.pending_auto_download and s.auto_download != "window":
+            self.pending_auto_download = False  # switched off while waiting: let the user choose instead
+            self.auto_results_open = True
+        if self.pending_auto_download and not s.auto_paused and in_window(s.download_window, now):
             self.pending_auto_download = False
             self._auto_download(self.auto_results)
         if (s.auto_check_hours and not s.auto_paused and self.check_session is None

@@ -72,7 +72,7 @@ UTF-8 CSV, one row per video:
 | `title` | Title (kept even if the video is deleted from the site) |
 | `upload_date` | `YYYYMMDD` |
 | `playlist` | Playlist or channel title |
-| `status` | `new`, `downloaded`, `skipped`, `failed` |
+| `status` | `new`, `downloaded`, `skipped`, `unavailable` (private or removed), `failed` |
 | `file` | Path of the downloaded file |
 | `audio` | Path of the audio file, if there is one |
 | `found_at` | When yt-dnld first saw the video |

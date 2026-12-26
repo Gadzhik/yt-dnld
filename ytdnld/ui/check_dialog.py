@@ -90,12 +90,14 @@ class CheckDialog(QDialog):
                               "their own script are left out."))
         b_audio.clicked.connect(self._download_audio)
         b_skip = bb.addButton(tr("Skip checked videos"), QDialogButtonBox.ButtonRole.ActionRole)
-        bb.addButton(tr("Close"), QDialogButtonBox.ButtonRole.RejectRole)
+        b_close = bb.addButton(tr("Close"), QDialogButtonBox.ButtonRole.RejectRole)
         b_sel.clicked.connect(lambda: self._make_plan(all_new=False))
         b_all.clicked.connect(lambda: self._make_plan(all_new=True))
         b_skip.clicked.connect(self._skip)
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
+        b_close.setDefault(True)  # a stray Enter must never start downloads (only works once bb is in the dialog)
+        self.tree.setFocus()
         lay.addWidget(QLabel(tr("“Skip” — these videos will no longer be reported as new (undo in the video log).")))
 
     def _item_changed(self, item: QTreeWidgetItem, col: int) -> None:

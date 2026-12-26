@@ -362,6 +362,11 @@ STRINGS = {
     "No notification service is set.": "Не настроен ни один способ уведомлений.",
     "Could not send:": "Не удалось отправить:",
     "Sent. Check your phone.": "Отправлено. Проверьте телефон.",
+    "unavailable": "недоступно",
+    "unavailable: {n}": "недоступно: {n}",
+    "Private or removed videos, they will not be tried again: {list}":
+        "Приватные или удалённые видео, больше они запрашиваться не будут: {list}",
+    "new videos download automatically": "новые видео скачиваются автоматически",
     # audio
     "Convert to {f}":
         "Конвертация в {f}",

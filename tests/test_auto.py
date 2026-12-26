@@ -129,6 +129,18 @@ def test_auto_check_waits_for_window(window, monkeypatch):
     assert not w.pending_auto_download and len(submitted) == 1
 
 
+def test_switching_off_cancels_waiting_download(window):
+    w, sent, submitted = window
+    w.settings.auto_download, w.settings.download_window, w.settings.auto_check_hours = "window", "", 0
+    w.auto_results, w.pending_auto_download = [_fake_check(w)], True
+    w.settings.auto_paused = True
+    w._tick()
+    assert w.pending_auto_download and not submitted  # paused: keeps waiting
+    w.settings.auto_paused, w.settings.auto_download = False, "off"
+    w._tick()
+    assert not submitted and not w.pending_auto_download and w.auto_results_open
+
+
 def test_timer_starts_auto_check(window, monkeypatch):
     w, sent, submitted = window
     w.settings.auto_check_hours = 6

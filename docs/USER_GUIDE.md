@@ -136,6 +136,7 @@ When all checks finish, the results dialog opens:
 - **Download all new** — download everything new in every listed project;
 - **Download checked as audio** — only the sound of the ticked videos, in the project's audio format, whatever
   the project downloads otherwise (projects in *script* mode are left out);
+- pressing Enter closes the dialog: downloads start only from the buttons;
 - **Skip checked videos** — mark them as *skipped*: they will not be reported as new again
   (undo in the video log);
 - projects in *script* mode download through their script; their videos are shown for information;
@@ -147,6 +148,10 @@ When all checks finish, the results dialog opens:
 A download job runs yt-dlp with the project settings, the archive file (so nothing is downloaded twice)
 and polite pauses between requests. Progress shows the percentage, speed, ETA and current title. When a
 video is finished it is marked *downloaded* in the video log together with its file path.
+
+Private and removed videos do not make a job fail: it ends as *done* with a note such as *unavailable: 2*. Private
+ones are tried once more with browser cookies in case you have access. Then the videos get the status *unavailable*
+and are neither reported as new nor tried again. To try one again, choose **Report as new again** in the video log.
 
 The number of simultaneous downloads is set in Settings (default 2). Additional jobs wait in the queue.
 Stopped or interrupted downloads continue from the partial file next time.
@@ -188,7 +193,7 @@ Good to know:
 
 Double-click a project (or **Video log**) to see every known video:
 
-- search by title or ID, filter by status (*new*, *downloaded*, *skipped*, *error*);
+- search by title or ID, filter by status (*new*, *downloaded*, *skipped*, *unavailable*, *error*);
 - double-click: show the file if downloaded, otherwise open the video page;
 - right-click: open the video page, show the video or audio file, **Convert to audio…** (selected videos), **Skip**,
   **Report as new again**.
@@ -229,6 +234,9 @@ Tray icon: click — show or hide the window; right-click menu — *Show yt-dnld
 | Download hours | Daily window such as `01:00-07:00` (may cross midnight: `23:00-06:00`). Videos found outside the window are downloaded when it opens |
 | Closing the window keeps yt-dnld running in the tray | Otherwise closing quits |
 | Start yt-dnld (in the tray) when I log in | Windows: shortcut in the Startup folder. Linux: `~/.config/autostart/yt-dnld.desktop` (GNOME, KDE, Xfce, Hyprland with uwsm; plain Hyprland: add `exec-once = yt-dnld --minimized` to its config) |
+
+With *No — only notify* nothing is downloaded until you choose it. When automatic downloads are on, the status bar says
+so. Turning them off also cancels a download that was waiting for its hours; pausing the checks holds it.
 
 Automatic downloads take everything new from each source (by the archive), skip videos marked *skip*, and
 run the script of projects in script mode. When they finish, a notification shows how many videos were

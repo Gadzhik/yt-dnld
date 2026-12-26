@@ -33,6 +33,12 @@ that worked (shown in the job status and log).
   project, choose *Never use cookies*.
 - *“Could not read cookies from any browser”* — close the browsers or sign in with Firefox.
 
+## “Private video” / “Video unavailable”
+
+The owner made the video private or removed it. Nothing is wrong with the project: the other videos are downloaded and
+these get the status *unavailable* in the video log. If the owner gave your account access, sign in to the site in your
+browser, choose **Report as new again** in the video log and download again.
+
 ## HTTP 429 / “rate-limited”
 
 The site throttles you. The project status shows *rate-limited (HTTP 429), try again later*. Wait an hour or

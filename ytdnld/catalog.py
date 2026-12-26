@@ -13,10 +13,13 @@ NEW = "new"
 DOWNLOADED = "downloaded"
 SKIPPED = "skipped"
 FAILED = "failed"
+UNAVAILABLE = "unavailable"  # private or removed from the site
+IGNORED = (SKIPPED, UNAVAILABLE)  # not new and not downloaded until the user says so
 
 def status_label(status: str) -> str:
     from .i18n import tr
-    return {NEW: tr("new"), DOWNLOADED: tr("downloaded"), SKIPPED: tr("skipped"), FAILED: tr("error")}.get(status, status)
+    return {NEW: tr("new"), DOWNLOADED: tr("downloaded"), SKIPPED: tr("skipped"), FAILED: tr("error"),
+            UNAVAILABLE: tr("unavailable")}.get(status, status)
 
 
 def now() -> str:
@@ -25,7 +28,7 @@ def now() -> str:
 
 def _clean(v: str | None) -> str:
     v = (v or "").strip()
-    return "" if v in ("NA", "None") else v
+    return "" if v in ("NA", "None", "[Private video]", "[Deleted video]") else v
 
 
 @dataclass
@@ -97,11 +100,14 @@ class Catalog:
         """A check result: store titles of all videos, return the new (not downloaded) ones."""
         new: list[Entry] = []
         for it in items:
+            old = self.entries.get(it["id"])
+            if old and old.status == UNAVAILABLE and not old.title and _clean(it.get("title")):
+                old.status = NEW  # it was private and has been published since
             e = self.set_info(it["id"], it.get("title", ""), it.get("upload_date", ""),
                               it.get("playlist", ""), source, it.get("index", ""), it.get("url", ""))
             if it["id"] in downloaded_ids:
                 e.status = DOWNLOADED
-            elif e.status != SKIPPED:
+            elif e.status not in IGNORED:
                 e.status = NEW
                 new.append(e)
         return new

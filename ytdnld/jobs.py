@@ -15,7 +15,7 @@ from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, Signal
 from . import archive as arch
 from . import audio as au
 from . import ytdlp
-from .catalog import Catalog, now
+from .catalog import DOWNLOADED, IGNORED, UNAVAILABLE, Catalog, now
 from .config import IS_WINDOWS, Settings
 from .i18n import tr
 from .project import Project, Source
@@ -213,14 +213,18 @@ class Job(QObject):
         if code != 0 and step.cookie_capable and self._retry_with_cookies(out):
             self._run_step()
             return
-        if code != 0:
+        if code != 0 and not self.acceptable(code, out):
             self.failed_steps += 1
             self.emit_log(tr("⚠ Step finished with exit code {code}", code=code))
-        elif self.browser and self.browser_auto:
+        elif code == 0 and self.browser and self.browser_auto:
             self.cookies_worked(self.browser)
         self.step_done(step, code, out)
         self.step_idx += 1
         self._run_step()
+
+    def acceptable(self, code: int, out: str) -> bool:
+        """Subclasses: True if a non-zero exit code is not an error of this job."""
+        return False
 
     def _retry_with_cookies(self, out: str) -> bool:
         if not self.cookies_allowed or not self.settings.cookies_fallback:
@@ -337,7 +341,7 @@ class CheckJob(Job):
                 continue
             own = arch.read_ids(p.archive_for(src))
             cat.apply_listing(items, union, src.url)
-            new = [it for it in items if it["id"] not in own and cat.entries[it["id"]].status != "skipped"]
+            new = [it for it in items if it["id"] not in own and cat.entries[it["id"]].status not in IGNORED]
             self.new[src.url] = new
             total_new += len(new)
         cat.sync_with_archive(union)
@@ -361,6 +365,8 @@ class DownloadJob(Job):
         """audio = download as audio in this format, whatever the project setting is."""
         self.audio = audio or (project.audio_format if project.media == "audio" else "")
         self.done_ids: list[str] = []
+        self.unavailable: dict[str, bool] = {}  # private / removed videos: {id: private?}
+        self._private_retry = False  # cookies are being tried only because of private videos
         if self.audio:
             label = tr("Download audio ({n})", n=len(only)) if only else tr("Download audio")
         else:
@@ -376,7 +382,7 @@ class DownloadJob(Job):
         exe = ytdlp.ytdlp_exe(self.settings.ytdlp_path)
         p, src = self.project, self.src
         (p.audio_dir_for(src) if self.audio else p.video_dir_for(src)).mkdir(parents=True, exist_ok=True)
-        self.skipped = {e.id for e in Catalog.for_project(p).entries.values() if e.status == "skipped"}
+        self.skipped = {e.id for e in Catalog.for_project(p).entries.values() if e.status in IGNORED}
         self._exe = exe
         if not ytdlp.ffmpeg_available():
             self.emit_log(tr("⚠ ffmpeg not found — merging video/audio and embedding subtitles will not work."))
@@ -408,7 +414,28 @@ class DownloadJob(Job):
                                             self.audio)
         self.steps.append(Step(build, label=src.url, cwd=str(p.path)))
 
+    def _retry_with_cookies(self, out: str) -> bool:
+        gone, rest = ytdlp.split_unavailable(out)
+        cookie_fail = ytdlp.classify_errors(rest) == "cookie_fail"
+        if not cookie_fail:
+            self.unavailable = gone  # (a run that could not read cookies says nothing about the videos)
+        if rest:
+            self._private_retry = self._private_retry and cookie_fail
+            return super()._retry_with_cookies(rest)
+        # Only unavailable videos: try cookies once, the user may have been given access to a private one.
+        if any(gone.values()) and self.browser is None:
+            self._private_retry = super()._retry_with_cookies(out)
+            return self._private_retry
+        return False
+
+    def acceptable(self, code: int, out: str) -> bool:
+        gone, rest = ytdlp.split_unavailable(out)
+        return code == 1 and (bool(gone) and not rest
+                              or self._private_retry and ytdlp.classify_errors(rest) == "cookie_fail")
+
     def step_done(self, step: Step, code: int, out: str) -> None:
+        if code == 0:
+            self.unavailable = {}  # cookies opened the private videos
         if self.listed is not None and len(self.steps) == 1:
             have = arch.read_ids(self.project.archive_for(self.src))
             new = [it for it in self.listed if it["id"] not in have and it["id"] not in self.skipped]
@@ -428,11 +455,20 @@ class DownloadJob(Job):
         cat = Catalog.for_project(p)
         self.done_ids = cat.import_done_file(self.done_file, bool(self.audio))
         n = self.downloaded = len(self.done_ids)
+        for vid in self.unavailable:
+            if vid in cat.entries and cat.entries[vid].status != DOWNLOADED:
+                cat.entries[vid].status = UNAVAILABLE
         cat.sync_with_archive(arch.read_all(p.all_archives()))
         cat.save()
         for f in (self.done_file, self.batch_file):
             f.unlink(missing_ok=True)
-        self.detail = tr("downloaded: {n}", n=n) + (tr(" (with errors, see log)") if self.failed_steps else "")
+        self.detail = tr("downloaded: {n}", n=n)
+        if self.unavailable:
+            self.detail += " · " + tr("unavailable: {n}", n=len(self.unavailable))
+            self.emit_log(tr("Private or removed videos, they will not be tried again: {list}",
+                             list=", ".join(self.unavailable)))
+        if self.failed_steps:
+            self.detail += tr(" (with errors, see log)")
 
     def _finish(self) -> None:
         if self.state == CANCELLED and self.done_file.exists():

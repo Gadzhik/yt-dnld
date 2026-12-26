@@ -7,7 +7,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QComboBox, QDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu,
                                QTableWidget, QTableWidgetItem, QVBoxLayout)
 
-from ..catalog import DOWNLOADED, FAILED, NEW, SKIPPED, Catalog, status_label
+from ..catalog import DOWNLOADED, FAILED, NEW, SKIPPED, UNAVAILABLE, Catalog, status_label
 from ..i18n import tr
 from ..jobs import ConvertJob
 from ..project import Project
@@ -33,7 +33,7 @@ class CatalogDialog(QDialog):
         self.search.textChanged.connect(self._fill)
         self.status = QComboBox()
         self.status.addItem(tr("All"), "")
-        for k in (NEW, DOWNLOADED, SKIPPED, FAILED):
+        for k in (NEW, DOWNLOADED, SKIPPED, UNAVAILABLE, FAILED):
             self.status.addItem(status_label(k), k)
         self.status.currentIndexChanged.connect(self._fill)
         self.summary = QLabel()
