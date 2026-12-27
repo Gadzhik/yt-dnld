@@ -71,7 +71,8 @@ source tree or your package manager (see below). If the AppImage does not start,
 `--appimage-extract-and-run` (systems without FUSE).
 
 To build yourself: `tools\build_windows.ps1` (Windows) and `tools/build_appimage.sh` (Linux, needs Docker), or run the
-*build* workflow on GitHub Actions.
+*build* workflow on GitHub Actions. `tools/build_appimage.sh --local` builds without Docker, with your own `python3`
+(3.11+); that AppImage runs only on systems with a glibc as new as yours, so use it for yourself, not for releases.
 
 ## Quick start (from source)
 

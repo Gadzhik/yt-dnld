@@ -39,7 +39,8 @@ tools/
   make_screenshots.py  renders docs/screenshots from made-up demo projects
   test_linux_docker.sh runs install-linux.sh + a GUI start on Xvfb + the tests in Docker for several distributions
   build_windows.ps1    builds dist/yt-dnld-<version>-windows-x64.zip (PyInstaller)
-  build_appimage.sh    builds dist/yt-dnld-<version>-x86_64.AppImage in Docker (Ubuntu 22.04 base)
+  build_appimage.sh    builds dist/yt-dnld-<version>-x86_64.AppImage in Docker (Ubuntu 22.04 base);
+                       --local: on this machine without Docker (needs this glibc or newer to run)
 packaging/
   yt-dnld.spec         PyInstaller spec shared by both builds; launcher.py is its entry point
   aur/PKGBUILD         Arch / AUR package (installs from the release tarball)
