@@ -583,6 +583,15 @@ class MainWindow(QMainWindow):
                 QMessageBox.information(self, tr("Check"),
                                         tr("No projects yet. Add a new one or import downloaded folders."))
             return
+        if ytdlp.find_tool(self.settings.ytdlp_path) is None:
+            family, name = distro()  # one clear message instead of an error in every project
+            text = tr("yt-dlp not found ({os}). Install it in a terminal:\n\n{cmd}", os=name,
+                      cmd=install_command(family))
+            if auto:
+                self.notify(tr("Check for new videos"), text)
+            else:
+                QMessageBox.warning(self, "yt-dlp", text)
+            return
         self.check_auto = auto
         self.check_session = []
         self.check_unchecked = [] if auto else [p for p in projects if not p.can_check]
@@ -623,7 +632,7 @@ class MainWindow(QMainWindow):
 
     def update_ytdlp(self) -> None:
         family, name = distro()
-        exe = shutil.which(self.settings.ytdlp_path) or ""
+        exe = ytdlp.find_tool(self.settings.ytdlp_path) or ""
         if not exe:
             QMessageBox.warning(self, "yt-dlp", tr("yt-dlp not found ({os}). Install it in a terminal:\n\n{cmd}",
                                                   os=name, cmd=install_command(family)))
@@ -741,7 +750,7 @@ class MainWindow(QMainWindow):
 
     # ================================================================ misc
     def _show_tool_versions(self) -> None:
-        exe = shutil.which(self.settings.ytdlp_path)
+        exe = ytdlp.find_tool(self.settings.ytdlp_path)
         ver = tr("not found")
         if exe:
             try:

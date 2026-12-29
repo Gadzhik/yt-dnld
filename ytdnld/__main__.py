@@ -74,6 +74,7 @@ def main() -> int:
 
     from .config import IS_WINDOWS, Settings, config_dir
     from .i18n import set_language, tr
+    from .platform_info import refresh_path
     from .ui.common import app_icon
     from .ui.main_window import MainWindow
 
@@ -85,6 +86,7 @@ def main() -> int:
         except Exception:
             pass
 
+    refresh_path()
     settings = Settings.load()
     set_language(settings.language)
 

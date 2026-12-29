@@ -346,12 +346,13 @@ class CheckJob(Job):
             total_new += len(new)
         cat.sync_with_archive(union)
         cat.save()
-        p.last_check = now()
-        p.save()
         self.detail = tr("new videos: {n}", n=total_new) if not self.failed_steps else \
             tr("new: {n}, with errors (see log)", n=total_new)
         if self.failed_steps and not any(self.listing.values()):
             self.error = tr("could not get the video list")
+        else:  # a failed check must not look like a fresh one
+            p.last_check = now()
+            p.save()
 
     @property
     def new_count(self) -> int:

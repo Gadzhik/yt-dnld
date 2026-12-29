@@ -84,6 +84,7 @@ def window(tmp_path, monkeypatch):
     w.auto_timer.stop()
     sent = []
     monkeypatch.setattr(w, "notify", lambda title, text: sent.append((title, text)))
+    monkeypatch.setattr(ytdlp, "find_tool", lambda name: name)  # CI has no yt-dlp
     submitted = []
     monkeypatch.setattr(w.queue, "submit", lambda job: submitted.append(job) or True)
     yield w, sent, submitted
@@ -139,6 +140,28 @@ def test_switching_off_cancels_waiting_download(window):
     w.settings.auto_paused, w.settings.auto_download = False, "off"
     w._tick()
     assert not submitted and not w.pending_auto_download and w.auto_results_open
+
+
+def test_check_without_ytdlp(window, monkeypatch):
+    w, sent, submitted = window
+    monkeypatch.setattr(ytdlp, "find_tool", lambda name: None)
+    w._start_check(w.projects, auto=True)
+    assert len(sent) == 1 and "yt-dlp" in sent[0][1]
+    assert not submitted and w.check_session is None
+
+
+def test_failed_check_keeps_last_check(tmp_path):
+    from ytdnld.config import Settings
+    from ytdnld.jobs import CheckJob
+    p = Project(folder=str(tmp_path), name="x", last_check="2026-01-01 10:00",
+                sources=[Source("https://www.youtube.com/@abc/videos")])
+    c = CheckJob(Settings(), p)
+    c.failed_steps = 1
+    c.on_finish()
+    assert c.error and p.last_check == "2026-01-01 10:00"
+    c = CheckJob(Settings(), p)
+    c.on_finish()
+    assert not c.error and p.last_check != "2026-01-01 10:00"
 
 
 def test_timer_starts_auto_check(window, monkeypatch):

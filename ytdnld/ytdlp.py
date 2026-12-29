@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from .config import IS_WINDOWS
+from .platform_info import refresh_path
 
 SEP = "\t"
 LIST_FIELDS = ("id", "title", "upload_date", "playlist", "index", "url")
@@ -32,11 +33,19 @@ DOWNLOAD_COMMON = [
 
 
 def ytdlp_exe(configured: str = "yt-dlp") -> str:
-    return shutil.which(configured) or configured
+    return find_tool(configured) or configured
+
+
+def find_tool(name: str) -> str | None:
+    exe = shutil.which(name)
+    if exe is None:  # installed or moved since the start
+        refresh_path()
+        exe = shutil.which(name)
+    return exe
 
 
 def ffmpeg_available() -> bool:
-    return shutil.which("ffmpeg") is not None
+    return find_tool("ffmpeg") is not None
 
 
 def cookie_args(browser: str | None) -> list[str]:

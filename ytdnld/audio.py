@@ -8,7 +8,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -16,6 +15,7 @@ from pathlib import Path
 from .catalog import DOWNLOADED, Catalog, Entry
 from .config import IS_WINDOWS
 from .project import DATA_DIR, Project, source_kind
+from .ytdlp import find_tool
 
 FORMATS = ("m4a", "mp3", "opus")
 MEDIA_EXT = {".mp4", ".mkv", ".webm", ".mov", ".avi", ".flv", ".m4v", ".ts",
@@ -45,7 +45,7 @@ class Info:
 
 
 def tools_available() -> bool:
-    return bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
+    return bool(find_tool("ffmpeg") and find_tool("ffprobe"))
 
 
 def output_path(project: Project, src: Path, fmt: str) -> Path:

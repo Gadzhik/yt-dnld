@@ -19,6 +19,13 @@ Run `./yt-dnld.sh` in a terminal to see the error.
 - If yt-dnld is already running, a second start only shows *“yt-dnld is already running”* — switch to the
   open window. After a crash the stale lock is cleared automatically.
 
+## “Could not start yt-dlp” although it is installed
+
+The program that started yt-dnld passed on an incomplete `PATH`. On Windows, Explorer itself can lose the user part of
+`PATH` while it is running, and then everything started by a double click is affected. Since 0.3.2 yt-dnld restores
+the missing folders by itself and also looks in the winget folders (Windows) and `~/.local/bin` (Linux). In older
+versions sign out of Windows and back in. If it still is not found, set the full path in *Settings → yt-dlp command*.
+
 ## Sign-in and cookies
 
 Messages like *“Sign in to confirm you're not a bot”*, HTTP 403, age restriction or members-only videos

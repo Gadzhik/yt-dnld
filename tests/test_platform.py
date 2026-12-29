@@ -36,3 +36,19 @@ def test_restore_child_env_drops_bundled_library_path(monkeypatch):
     monkeypatch.setenv("LD_LIBRARY_PATH", "/tmp/.mount_x/usr/lib/yt-dnld/_internal")
     m._restore_child_env()  # no _ORIG: the variable was not set before the bootloader
     assert "LD_LIBRARY_PATH" not in m.os.environ
+
+
+def test_refresh_path_restores_lost_folders(tmp_path, monkeypatch):
+    import os
+    from ytdnld import platform_info, ytdlp
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    exe = tools / ("yt-dlp.exe" if os.name == "nt" else "yt-dlp")
+    exe.write_text("")
+    exe.chmod(0o755)
+    first = str(tmp_path)
+    monkeypatch.setenv("PATH", first)
+    monkeypatch.setattr(platform_info, "tool_dirs", lambda: [str(tools), str(tools) + os.sep, str(tmp_path / "gone"), ""])
+    found = ytdlp.find_tool("yt-dlp")
+    assert found and os.path.samefile(found, exe)
+    assert os.environ["PATH"].split(os.pathsep) == [first, str(tools)]  # appended once, order kept

@@ -1,6 +1,7 @@
 """Which OS / Linux distribution we run on, and the matching install and update commands for yt-dlp."""
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -65,3 +66,45 @@ def system_update_command(family: str) -> str:
         # The Debian/Ubuntu package is usually far behind YouTube: replace it with the official release.
         "debian": "sudo apt remove yt-dlp && ./install-linux.sh",
     }.get(family, "./install-linux.sh")
+
+
+def _registry_path() -> list[str]:
+    """PATH as stored in the registry: the system part, then the user's."""
+    import winreg
+    out: list[str] = []
+    for root, key in ((winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
+                      (winreg.HKEY_CURRENT_USER, "Environment")):
+        try:
+            with winreg.OpenKey(root, key) as k:
+                out += winreg.ExpandEnvironmentStrings(str(winreg.QueryValueEx(k, "Path")[0])).split(";")
+        except OSError:
+            pass
+    return out
+
+
+def tool_dirs() -> list[str]:
+    """Folders where yt-dlp and ffmpeg usually are, whether or not they are on PATH."""
+    if sys.platform.startswith("win"):
+        winget = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "Microsoft" / "WinGet"
+        dirs = _registry_path() + [str(winget / "Links")]
+        for pattern in ("yt-dlp.yt-dlp_*/yt-dlp.exe", "yt-dlp.FFmpeg_*/*/bin/ffmpeg.exe",
+                        "Gyan.FFmpeg*/*/bin/ffmpeg.exe", "DenoLand.Deno_*/deno.exe"):
+            dirs += [str(f.parent) for f in (winget / "Packages").glob(pattern)]
+        return dirs
+    return [str(Path.home() / ".local" / "bin"), "/usr/local/bin", "/opt/homebrew/bin"]
+
+
+def refresh_path() -> None:
+    """Append missing folders to our PATH (and so to that of every program we start). Windows Explorer can lose the
+    user part of PATH while it runs, then everything started from it cannot find yt-dlp; it is also how tools
+    installed while yt-dnld is open are found."""
+    def norm(d: str) -> str:
+        return os.path.normcase(d.strip().strip('"').rstrip("\\/"))
+
+    have = [d for d in os.environ.get("PATH", "").split(os.pathsep) if d.strip()]
+    seen = {norm(d) for d in have}
+    for d in tool_dirs():
+        if d.strip() and norm(d) not in seen and os.path.isdir(d):
+            seen.add(norm(d))
+            have.append(d)
+    os.environ["PATH"] = os.pathsep.join(have)
